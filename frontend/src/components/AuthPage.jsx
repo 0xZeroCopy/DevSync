@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
+import "../styles/AuthPage.css";
+
 import { 
   Mail, 
   Lock, 
   User, 
   AtSign,
-  Briefcase, 
   Eye, 
   EyeOff, 
   ArrowRight, 
@@ -17,8 +18,6 @@ import {
   Sparkles,
   CheckCircle2,
   ChevronRight,
-  KeyRound,
-  ExternalLink
 } from "lucide-react";
 import { MOCK_DEVELOPERS } from "../data/mockFiles";
 
@@ -70,7 +69,6 @@ export function AuthPage({
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("Full Stack Developer");
   
   // Username validation state
   const [usernameStatus, setUsernameStatus] = useState("idle"); // "idle" | "available" | "taken" | "invalid"
@@ -93,8 +91,6 @@ export function AuthPage({
   const [googleClientId, setGoogleClientId] = useState(() => {
     return import.meta.env.VITE_GOOGLE_CLIENT_ID || "631001548957-8k3885cpsdne9l9n756d1b245pvjgh5h.apps.googleusercontent.com";
   });
-  const [showClientIdConfig, setShowClientIdConfig] = useState(false);
-  const [clientIdInput, setClientIdInput] = useState(googleClientId);
 
   const googleButtonRef = useRef(null);
   const googleModalButtonRef = useRef(null);
@@ -218,18 +214,6 @@ export function AuthPage({
       return () => clearInterval(timer);
     }
   }, [googleClientId, googleStep]);
-
-  // Save new Google Client ID from UI
-  const handleSaveClientId = (e) => {
-    e.preventDefault();
-    const trimmed = clientIdInput.trim();
-    if (!trimmed) return;
-    setGoogleClientId(trimmed);
-    try {
-      localStorage.setItem("devsync_google_client_id", trimmed);
-    } catch {}
-    setShowClientIdConfig(false);
-  };
 
   // Known Google accounts available in the browser session (matching authentic Google account chooser)
   const getGoogleSessionAccounts = () => {
@@ -411,7 +395,7 @@ export function AuthPage({
           username: username.trim().toLowerCase(),
           email: email.trim().toLowerCase(),
           password: password,
-          role: role || "Full Stack Developer",
+          role: "Full Stack Developer",
           avatarColor: "#8B5CF6",
           authProvider: "email",
           createdAt: new Date().toISOString(),
@@ -601,33 +585,90 @@ export function AuthPage({
   };
 
   return (
-    <div className="min-h-screen w-screen bg-[#0F172A] text-slate-100 flex flex-col justify-center items-center p-4 relative overflow-hidden font-sans">
-      {/* Background Glow */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(99,102,241,0.18),rgba(255,255,255,0))] pointer-events-none" />
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
+    <div className="auth-page">
+      {/* Background */}
+      <div className="auth-background-grid" />
+      <div className="auth-background-glow" />
 
       {/* Main Container */}
-      <div className="w-full max-w-md z-10 animate-in fade-in zoom-in-95 duration-200">
+      <div className="auth-shell">
         {/* Brand Header */}
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-emerald-500 shadow-xl shadow-indigo-500/20 mb-3 border border-indigo-400/30">
-            <Layers className="h-6 w-6 text-white" />
+        <div className="auth-brand-header">
+          <div className="auth-brand-lockup">
+            <div className="auth-logo">
+              <Layers className="h-6 w-6 text-white" />
+            </div>
+            <span className="auth-brand-name">DevSync</span>
+            <span className="auth-brand-engine">ENGINE</span>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center justify-center space-x-2">
-            <span>DevSync</span>
-            <span className="text-[11px] font-mono font-normal text-emerald-400 bg-emerald-950/70 border border-emerald-800/80 px-2 py-0.5 rounded-full">
-              Engine
+
+          <div className="auth-brand-copy">
+            <span className="auth-eyebrow">
+              THE COLLABORATIVE CLOUD IDE
             </span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-            {isLogin 
-              ? "Sign in to your account to open your project dashboard"
-              : "Create your unique developer account with full ownership & control"}
-          </p>
+
+            <h1>
+              Build together.
+              <br />
+              <span>Code smarter.</span>
+            </h1>
+
+            <p>
+              One unified workspace where developers can
+              code, collaborate and coordinate their work
+              in real time.
+            </p>
+
+            <div className="auth-feature-list">
+              <div>
+                <CheckCircle2 />
+                <span>Real-time collaboration</span>
+              </div>
+              <div>
+                <CheckCircle2 />
+                <span>Instant synchronization</span>
+              </div>
+              <div>
+                <CheckCircle2 />
+                <span>Shared development workspace</span>
+              </div>
+            </div>
+
+            {/* Animated workspace preview */}
+            <div className="auth-workspace-preview" aria-hidden="true">
+              <div className="auth-preview-topbar">
+                <div className="auth-preview-dots"><i /><i /><i /></div>
+                <span><Code2 size={13} /> DevSync Workspace</span>
+                <span className="auth-preview-live"><i /> LIVE</span>
+              </div>
+              <div className="auth-preview-body">
+                <div className="auth-preview-sidebar">
+                  <b>EXPLORER</b>
+                  <span className="active"><Code2 size={12} /> App.jsx</span>
+                  <span><Code2 size={12} /> Dashboard.jsx</span>
+                  <span><Code2 size={12} /> styles.css</span>
+                  <span><Code2 size={12} /> terminal</span>
+                </div>
+                <div className="auth-preview-editor">
+                  <div className="auth-preview-file"><Code2 size={12} /> App.jsx</div>
+                  <div className="auth-code-line"><em>01</em><span><b>import</b> React <b>from</b> <strong>"react"</strong>;</span></div>
+                  <div className="auth-code-line"><em>02</em><span /></div>
+                  <div className="auth-code-line"><em>03</em><span><b>function</b> <strong>DevSync</strong>() {'{'}</span></div>
+                  <div className="auth-code-line"><em>04</em><span>  <b>return</b> (</span></div>
+                  <div className="auth-code-line"><em>05</em><span>    <strong>Build together</strong></span></div>
+                  <div className="auth-code-line"><em>06</em><span>  );</span></div>
+                  <div className="auth-code-line"><em>07</em><span>{'}'}</span></div>
+                  <div className="auth-cursor-tag"><span /> Trisha</div>
+                </div>
+              </div>
+              <div className="auth-preview-sync"><CheckCircle2 size={15} /><span><b>Changes synchronized</b><small>Workspace is up to date</small></span><Check size={16} /></div>
+              <div className="auth-preview-team"><span className="auth-team-icon"><Layers size={15} /></span><span><b>Team connected</b><small>Working together</small></span><i>T</i><i>M</i><i>S</i></div>
+            </div>
+          </div>
         </div>
 
         {/* Card Box */}
-        <div className="bg-[#1E293B]/90 backdrop-blur-md border border-[#334155] rounded-2xl p-6 shadow-2xl relative">
+        <div className="auth-card">
           {/* Mode Switch Tabs */}
           <div className="grid grid-cols-2 p-1 bg-[#0F172A] rounded-xl border border-[#334155] mb-5 text-xs font-semibold">
             <button
@@ -685,21 +726,6 @@ export function AuthPage({
             </svg>
             <span>Continue with Google</span>
           </button>
-
-          {/* Quick Client ID Config Link */}
-          <div className="mt-1.5 flex items-center justify-between px-1">
-            <span className="text-[10px] text-slate-500 font-mono truncate max-w-[220px]" title={googleClientId}>
-              Client: {googleClientId.slice(0, 15)}...
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowClientIdConfig(true)}
-              className="inline-flex items-center space-x-1 text-[10px] text-indigo-400 hover:text-indigo-300 transition-colors cursor-pointer"
-            >
-              <KeyRound className="h-3 w-3" />
-              <span>Change Client ID</span>
-            </button>
-          </div>
 
           {/* Divider */}
           <div className="relative my-4 flex items-center justify-center">
@@ -800,29 +826,6 @@ export function AuthPage({
                 />
               </div>
             </div>
-
-            {/* Role (Sign Up only) */}
-            {!isLogin && (
-              <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                  Engineering Role
-                </label>
-                <div className="relative">
-                  <Briefcase className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs text-white outline-none transition-all appearance-none cursor-pointer"
-                  >
-                    <option value="Full Stack Developer">Full Stack Developer</option>
-                    <option value="Lead Backend">Lead Backend</option>
-                    <option value="Platform Engineer">Platform Engineer</option>
-                    <option value="Systems Developer">Systems Developer</option>
-                    <option value="Frontend Architect">Frontend Architect</option>
-                  </select>
-                </div>
-              </div>
-            )}
 
             {/* Password */}
             <div>
@@ -1203,28 +1206,6 @@ export function AuthPage({
                 )}
               </div>
 
-              {/* Engineering Role */}
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Engineering Role
-                </label>
-                <div className="relative">
-                  <Briefcase className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <select
-                    value={onboardingRole}
-                    onChange={(e) => setOnboardingRole(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none cursor-pointer"
-                  >
-                    <option value="Full Stack Developer">Full Stack Developer</option>
-                    <option value="Lead Backend">Lead Backend</option>
-                    <option value="Platform Engineer">Platform Engineer</option>
-                    <option value="Systems Architect">Systems Architect</option>
-                    <option value="Frontend Architect">Frontend Architect</option>
-                    <option value="DevOps & Concurrency SRE">DevOps & Concurrency SRE</option>
-                  </select>
-                </div>
-              </div>
-
               {/* Primary Tech Stack */}
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
@@ -1276,83 +1257,6 @@ export function AuthPage({
                 >
                   <span>Complete Setup & Enter Dashboard</span>
                   <ArrowRight className="h-4 w-4" />
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* POPUP 3: CONFIGURE GOOGLE CLIENT ID MODAL */}
-      {showClientIdConfig && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1E293B] border border-[#475569] rounded-2xl p-6 w-full max-w-md shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-2">
-                <div className="h-8 w-8 rounded-lg bg-indigo-600/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30">
-                  <KeyRound className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">Google OAuth Client ID</h3>
-                  <p className="text-[11px] text-slate-400">Google Cloud Console Web Client ID</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowClientIdConfig(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveClientId} className="space-y-4">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1.5">
-                  Paste your Google Client ID
-                </label>
-                <textarea
-                  rows={2}
-                  value={clientIdInput}
-                  onChange={(e) => setClientIdInput(e.target.value)}
-                  placeholder="e.g. 587914716488-7r29baaoc9t3euu4vvpddeh2eopvql10.apps.googleusercontent.com"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white placeholder-slate-500 outline-none font-mono resize-none"
-                  required
-                />
-              </div>
-
-              <div className="p-3 rounded-xl bg-[#0F172A] border border-[#334155] text-[11px] text-slate-400 space-y-1.5">
-                <div className="font-semibold text-slate-300 flex items-center space-x-1.5">
-                  <Shield className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Google Cloud Console Settings:</span>
-                </div>
-                <div>
-                  1. Go to <strong>APIs & Services &gt; Credentials</strong>.
-                </div>
-                <div>
-                  2. Open your <strong>OAuth 2.0 Web Client ID</strong>.
-                </div>
-                <div>
-                  3. Under <strong>Authorized JavaScript origins</strong>, ensure you add:
-                  <div className="mt-1 font-mono text-[10px] bg-slate-900/80 p-1.5 rounded text-indigo-300 select-all">
-                    http://localhost:3000
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowClientIdConfig(false)}
-                  className="flex-1 py-2 px-3 rounded-xl bg-[#0F172A] border border-[#334155] hover:bg-[#141e33] text-xs text-slate-300 font-medium cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-lg shadow-indigo-600/30 cursor-pointer"
-                >
-                  Save & Apply Key
                 </button>
               </div>
             </form>

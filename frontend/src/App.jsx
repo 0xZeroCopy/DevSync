@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 
 import Hero from "./pages/DevSyncHero.jsx";
 
-
 import { Header } from "./components/Header";
 import { SymbolTree } from "./components/SymbolTree";
 import { CodeCanvas } from "./components/CodeCanvas";
