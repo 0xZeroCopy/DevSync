@@ -1,112 +1,139 @@
-import React, { useState } from "react";
-import { 
-  Plus, 
-  FolderGit2, 
-  Users, 
-  Lock, 
-  Globe, 
-  Search, 
-  UserPlus, 
-  Check, 
-  X, 
-  ArrowRight, 
-  Mail, 
-  Sparkles, 
-  Layers, 
-  LogOut, 
-  User, 
-  ShieldCheck, 
-  Bell, 
-  Clock, 
-  CheckCircle2, 
+import React, { useEffect, useState } from "react";
+import {
+  Plus,
+  FolderGit2,
+  Users,
+  Lock,
+  Globe,
+  Search,
+  UserPlus,
+  Check,
+  X,
+  ArrowRight,
+  Mail,
+  Sparkles,
+  Layers,
+  LogOut,
+  Bell,
+  Clock,
+  CheckCircle2,
   AlertCircle,
   SendHorizontal,
-  Eye
+  Eye,
+  Moon,
+  Sun,
+  Zap,
 } from "lucide-react";
 
-export function Dashboard({ 
-  currentUser, 
-  projects = [], 
-  onCreateProject, 
-  onInviteTeammate, 
-  invitations = [], 
-  onAcceptInvite, 
-  onDeclineInvite, 
+import "../styles/Dashboard.css";
+
+export function Dashboard({
+  currentUser,
+  projects = [],
+  onCreateProject,
+  onInviteTeammate,
+  invitations = [],
+  onAcceptInvite,
+  onDeclineInvite,
   onOpenWorkspace,
   onNavigateProfile,
   onLogout,
-  isConnected
+  isConnected,
 }) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterType, setFilterType] = useState("all"); // "all" | "owned" | "public" | "shared"
-  
-  // Modals
+  const [filterType, setFilterType] = useState("all");
+  const [isDarkMode, setIsDarkMode] = useState(false);
+
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
-  const [selectedProjectForInvite, setSelectedProjectForInvite] = useState(null);
+  const [selectedProjectForInvite, setSelectedProjectForInvite] =
+    useState(null);
 
-  // Create Repo Form
   const [repoName, setRepoName] = useState("");
   const [repoDesc, setRepoDesc] = useState("");
   const [repoLanguage, setRepoLanguage] = useState("Python / Node.js");
   const [repoVisibility, setRepoVisibility] = useState("private");
   const [createError, setCreateError] = useState("");
 
-  // Invite Form (Owner -> Teammate)
   const [inviteTargetUser, setInviteTargetUser] = useState("");
   const [inviteRole, setInviteRole] = useState("Collaborator");
   const [inviteNote, setInviteNote] = useState("");
   const [inviteSuccess, setInviteSuccess] = useState(false);
   const [inviteError, setInviteError] = useState("");
 
-  // Join Request Feedback
   const [joinRequestToast, setJoinRequestToast] = useState("");
 
-  // Pending items relevant to current user:
-  // 1. Invites sent TO current user by other repo owners
-  // 2. Join requests sent TO current user by other users who want to join current user's repos
+  useEffect(() => {
+    document.documentElement.dataset.theme = isDarkMode ? "dark" : "light";
+
+    return () => {
+      document.documentElement.dataset.theme = "light";
+    };
+  }, [isDarkMode]);
+
+  const username = currentUser?.username || "";
+  const userId = currentUser?.id;
+  const userName = currentUser?.name || "Developer";
+
   const myPendingRequests = invitations.filter((inv) => {
     if (inv.status !== "pending") return false;
-    const curUser = currentUser.username?.toLowerCase();
-    const curEmail = currentUser.email?.toLowerCase();
-    const toUser = inv.toUsername?.toLowerCase();
-    const toEmail = inv.toEmail?.toLowerCase();
 
-    return (toUser && toUser === curUser) || (toEmail && toEmail === curEmail);
+    const curUser = username.toLowerCase();
+    const curEmail = (currentUser?.email || "").toLowerCase();
+    const toUser = (inv.toUsername || "").toLowerCase();
+    const toEmail = (inv.toEmail || "").toLowerCase();
+
+    return (
+      (toUser && toUser === curUser) ||
+      (toEmail && toEmail === curEmail)
+    );
   });
 
-  // STRICT REPOSITORY VISIBILITY RULES:
-  // Only public repos and user's own repos are shown.
-  // Private repos are ONLY shown if an invite has been accepted (user is in collaborators)!
-  const visibleProjects = projects.filter((p) => {
-    const isOwner = p.ownerId === currentUser.id || p.ownerUsername === currentUser.username;
-    const isCollaborator = p.collaborators?.some(
-      (c) => c.id === currentUser.id || c.username === currentUser.username
-    );
-    const isPublic = p.visibility === "public";
+  const visibleProjects = projects.filter((project) => {
+    const isOwner =
+      project.ownerId === userId ||
+      project.ownerUsername === username;
 
-    // Strict Rule: If private and user is not owner and not accepted collaborator, HIDE!
+    const isCollaborator = project.collaborators?.some(
+      (collaborator) =>
+        collaborator.id === userId ||
+        collaborator.username === username
+    );
+
+    const isPublic = project.visibility === "public";
+
+    // Private repositories are only visible to owners
+    // and accepted collaborators.
     if (!isOwner && !isCollaborator && !isPublic) {
       return false;
     }
 
-    // Search query
-    const matchesSearch = 
-      p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      p.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.language.toLowerCase().includes(searchQuery.toLowerCase());
+    const search = searchQuery.toLowerCase();
+
+    const matchesSearch =
+      (project.name || "").toLowerCase().includes(search) ||
+      (project.description || "").toLowerCase().includes(search) ||
+      (project.language || "").toLowerCase().includes(search);
 
     if (!matchesSearch) return false;
 
-    // Filter tab
     if (filterType === "owned") return isOwner;
     if (filterType === "shared") return !isOwner && isCollaborator;
-    if (filterType === "public") return isPublic && !isOwner && !isCollaborator;
+    if (filterType === "public") {
+      return isPublic && !isOwner && !isCollaborator;
+    }
+
     return true;
   });
 
-  const handleCreateSubmit = (e) => {
-    e.preventDefault();
+  const ownedProjects = visibleProjects.filter(
+    (project) =>
+      project.ownerId === userId ||
+      project.ownerUsername === username
+  );
+
+  const handleCreateSubmit = (event) => {
+    event.preventDefault();
     setCreateError("");
 
     if (!repoName.trim()) {
@@ -114,7 +141,11 @@ export function Dashboard({
       return;
     }
 
-    const cleanSlug = repoName.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "-");
+    const cleanSlug = repoName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]/g, "-");
+
     const newRepo = {
       id: "repo_" + Date.now().toString(36),
       name: repoName.trim(),
@@ -123,26 +154,29 @@ export function Dashboard({
       language: repoLanguage,
       visibility: repoVisibility,
       defaultBranch: "main",
-      ownerId: currentUser.id,
-      ownerName: currentUser.name,
-      ownerUsername: currentUser.username || currentUser.name.toLowerCase(),
+      ownerId: userId,
+      ownerName: userName,
+      ownerUsername: username || userName.toLowerCase(),
       collaborators: [
         {
-          id: currentUser.id,
-          name: currentUser.name,
-          username: currentUser.username || currentUser.name.toLowerCase(),
+          id: userId,
+          name: userName,
+          username: username || userName.toLowerCase(),
           role: "Owner",
-          avatarColor: currentUser.avatarColor || "#8B5CF6",
-        }
+          avatarColor: currentUser?.avatarColor || "#B98B6E",
+        },
       ],
       updatedAt: "Just now",
       stars: 1,
     };
 
-    onCreateProject(newRepo);
+    onCreateProject?.(newRepo);
+
     setShowCreateModal(false);
     setRepoName("");
     setRepoDesc("");
+    setRepoLanguage("Python / Node.js");
+    setRepoVisibility("private");
   };
 
   const handleOpenInvite = (project) => {
@@ -155,22 +189,24 @@ export function Dashboard({
     setShowInviteModal(true);
   };
 
-  // Owner sending invite to teammate
-  const handleSendInviteSubmit = (e) => {
-    e.preventDefault();
+  const handleSendInviteSubmit = (event) => {
+    event.preventDefault();
     setInviteError("");
 
     if (!inviteTargetUser.trim()) {
-      setInviteError("Please specify a teammate username or email.");
+      setInviteError("Please enter a username or email.");
       return;
     }
 
     if (!selectedProjectForInvite) {
-      setInviteError("Please select a target repository.");
+      setInviteError("Please select a repository.");
       return;
     }
 
-    const cleanTarget = inviteTargetUser.trim().toLowerCase().replace(/^@/, "");
+    const cleanTarget = inviteTargetUser
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, "");
 
     const newInvite = {
       id: "inv_" + Date.now().toString(36),
@@ -178,26 +214,28 @@ export function Dashboard({
       projectId: selectedProjectForInvite.id,
       projectName: selectedProjectForInvite.name,
       projectDescription: selectedProjectForInvite.description,
-      fromUserId: currentUser.id,
-      fromUserName: currentUser.name,
-      fromUsername: currentUser.username || currentUser.name.toLowerCase(),
+      fromUserId: userId,
+      fromUserName: userName,
+      fromUsername: username || userName.toLowerCase(),
       toUsername: cleanTarget,
-      toEmail: cleanTarget.includes("@") ? cleanTarget : `${cleanTarget}@devsync.io`,
+      toEmail: cleanTarget.includes("@")
+        ? cleanTarget
+        : `${cleanTarget}@devsync.io`,
       role: inviteRole,
       note: inviteNote.trim(),
       status: "pending",
       createdAt: "Just now",
     };
 
-    onInviteTeammate(newInvite);
+    onInviteTeammate?.(newInvite);
     setInviteSuccess(true);
+
     setTimeout(() => {
       setShowInviteModal(false);
       setInviteSuccess(false);
     }, 1200);
   };
 
-  // User requesting to join a public repository
   const handleRequestToJoin = (project) => {
     const newRequest = {
       id: "req_" + Date.now().toString(36),
@@ -205,10 +243,10 @@ export function Dashboard({
       projectId: project.id,
       projectName: project.name,
       projectDescription: project.description,
-      fromUserId: currentUser.id,
-      fromUserName: currentUser.name,
-      fromUsername: currentUser.username,
-      fromUserAvatar: currentUser.avatarColor || "#8B5CF6",
+      fromUserId: userId,
+      fromUserName: userName,
+      fromUsername: username,
+      fromUserAvatar: currentUser?.avatarColor || "#B98B6E",
       toUserId: project.ownerId,
       toUsername: project.ownerUsername,
       role: "Collaborator",
@@ -216,518 +254,851 @@ export function Dashboard({
       createdAt: "Just now",
     };
 
-    onInviteTeammate(newRequest);
-    setJoinRequestToast(`Join request sent to @${project.ownerUsername} for "${project.name}"!`);
+    onInviteTeammate?.(newRequest);
+
+    setJoinRequestToast(
+      `Join request sent to @${project.ownerUsername} for "${project.name}"!`
+    );
+
     setTimeout(() => setJoinRequestToast(""), 4000);
   };
 
+  const closeCreateModal = () => {
+    setShowCreateModal(false);
+    setCreateError("");
+  };
+
+  const closeInviteModal = () => {
+    setShowInviteModal(false);
+    setInviteError("");
+    setInviteSuccess(false);
+  };
+
   return (
-    <div className="min-h-screen w-screen bg-[#0F172A] text-slate-100 flex flex-col font-sans select-none overflow-y-auto">
-      {/* Top Navbar */}
-      <header className="h-16 bg-[#1E293B] border-b border-[#334155] px-6 flex items-center justify-between sticky top-0 z-30 shadow-md">
-        <div className="flex items-center space-x-4">
-          <div className="flex items-center space-x-2.5">
-            <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-              <Layers className="h-4.5 w-4.5 text-white" />
+    <div className="dashboard-shell">
+      {/* NAVIGATION */}
+      <header className="dashboard-header">
+        <div className="dashboard-header-left">
+          <div className="dashboard-brand">
+            <div className="dashboard-logo-mark">
+              <Layers size={21} />
             </div>
-            <div>
-              <span className="font-bold text-base tracking-wide text-white">DevSync</span>
-              <span className="text-[10px] text-emerald-400 font-mono ml-2 px-2 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-800">
-                Hub
-              </span>
+
+            <div className="dashboard-brand-copy">
+              <span className="dashboard-brand-name">DevSync</span>
+              <span className="dashboard-hub-pill">HUB</span>
             </div>
           </div>
 
-          <div className="h-5 w-px bg-[#334155]" />
+          <div className="dashboard-nav-divider" />
 
-          <div className="hidden sm:flex items-center space-x-2 text-xs text-slate-400">
-            <span className={`h-2 w-2 rounded-full ${isConnected ? "bg-emerald-400 animate-pulse" : "bg-rose-500"}`} />
-            <span>Node: {isConnected ? "ws://localhost:8080" : "Offline"}</span>
+          <div className="dashboard-connection">
+            <span
+              className={`connection-dot ${
+                isConnected ? "online" : "offline"
+              }`}
+            />
+            <span>
+              {isConnected
+                ? "Node connected"
+                : "Connection offline"}
+            </span>
           </div>
         </div>
 
-        {/* Right Nav Actions */}
-        <div className="flex items-center space-x-3">
-          {/* Notifications / Invites Pill */}
+        <div className="dashboard-header-actions">
           {myPendingRequests.length > 0 && (
-            <div className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-indigo-950/80 border border-indigo-500 text-indigo-300 text-xs animate-pulse">
-              <Bell className="h-3.5 w-3.5 text-indigo-400" />
-              <span>{myPendingRequests.length} Pending Request{myPendingRequests.length > 1 ? "s" : ""}</span>
+            <div className="dashboard-notification-pill">
+              <Bell size={15} />
+              <span>
+                {myPendingRequests.length} Pending
+              </span>
             </div>
           )}
 
-          {/* Create Repo Action */}
           <button
+            type="button"
             onClick={() => setShowCreateModal(true)}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white font-semibold text-xs transition-all shadow-lg shadow-indigo-600/30 cursor-pointer"
+            className="dashboard-primary-button"
           >
-            <Plus className="h-4 w-4" />
+            <Plus size={17} />
             <span>New Repository</span>
           </button>
 
-          {/* Profile Shortcut */}
           <button
+            type="button"
             onClick={onNavigateProfile}
-            className="flex items-center space-x-2.5 px-2.5 py-1.5 rounded-xl bg-[#0F172A] border border-[#334155] hover:border-slate-500 transition-colors cursor-pointer"
+            className="dashboard-profile-button"
             title="Open Developer Profile"
           >
-            <div 
-              className="h-6 w-6 rounded-lg flex items-center justify-center font-bold text-white text-xs shadow-inner"
-              style={{ backgroundColor: currentUser.avatarColor || "#8B5CF6" }}
+            <div
+              className="dashboard-profile-avatar"
+              style={{
+                backgroundColor:
+                  currentUser?.avatarColor || "#B98B6E",
+              }}
             >
-              {currentUser.name?.[0] || "U"}
+              {userName[0]?.toUpperCase() || "U"}
             </div>
-            <div className="text-left hidden md:block">
-              <div className="text-xs font-semibold text-white leading-tight flex items-center space-x-1">
-                <span>{currentUser.name}</span>
-                {currentUser.username && (
-                  <span className="text-[10px] text-indigo-400 font-mono">@{currentUser.username}</span>
-                )}
-              </div>
+
+            <div className="dashboard-profile-copy">
+              <span>{userName}</span>
+              {username && <small>@{username}</small>}
             </div>
           </button>
 
-          {/* Sign Out */}
           <button
+            type="button"
             onClick={onLogout}
-            className="p-2 rounded-xl bg-[#0F172A] border border-[#334155] hover:border-rose-800 text-slate-400 hover:text-rose-400 transition-colors cursor-pointer"
+            className="dashboard-icon-button"
             title="Sign Out"
+            aria-label="Sign out"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut size={17} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsDarkMode((value) => !value)}
+            className="dashboard-theme-toggle"
+            title={
+              isDarkMode
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            aria-label={
+              isDarkMode
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+          >
+            {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
           </button>
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-6xl w-full mx-auto p-6 md:p-8 space-y-6">
-        {/* Join Request Success Toast */}
+      <main className="dashboard-main">
+        {/* SUCCESS TOAST */}
         {joinRequestToast && (
-          <div className="p-3.5 rounded-2xl bg-emerald-950/80 border border-emerald-500 text-emerald-200 text-xs flex items-center justify-between shadow-xl animate-in slide-in-from-top-2">
-            <div className="flex items-center space-x-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+          <div className="dashboard-toast">
+            <div>
+              <CheckCircle2 size={18} />
               <span>{joinRequestToast}</span>
             </div>
-            <button onClick={() => setJoinRequestToast("")} className="text-emerald-400 hover:text-white p-1">
-              <X className="h-3.5 w-3.5" />
+
+            <button
+              type="button"
+              onClick={() => setJoinRequestToast("")}
+              aria-label="Dismiss notification"
+            >
+              <X size={16} />
             </button>
           </div>
         )}
 
-        {/* Welcome Hero Banner */}
-        <div className="bg-gradient-to-r from-[#1E293B] via-[#1E293B] to-[#141e33] border border-[#334155] rounded-3xl p-6 md:p-8 shadow-2xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-          
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-            <div>
-              <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-indigo-950/60 border border-indigo-700/50 text-[11px] text-indigo-300 font-medium mb-3">
-                <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-                <span>Your Dedicated Developer Hub</span>
+        {/* HERO SECTION */}
+        <section className="dashboard-hero">
+          <div className="hero-grid-pattern" />
+          <div className="hero-glow hero-glow-one" />
+          <div className="hero-glow hero-glow-two" />
+
+          <div className="hero-content">
+            <div className="hero-left">
+              <div className="hero-eyebrow">
+                <span className="hero-live-dot" />
+                <Sparkles size={14} />
+                YOUR DEVELOPER COMMAND CENTRE
               </div>
-              <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight flex items-center space-x-2">
-                <span>Welcome, {currentUser.name}!</span>
-                {currentUser.username && (
-                  <span className="text-sm font-mono text-indigo-400 font-normal">(@{currentUser.username})</span>
-                )}
+
+              <h1>
+                Build together.
+                <br />
+                <span>Ship better.</span>
               </h1>
-              <p className="text-xs md:text-sm text-slate-400 mt-1.5 max-w-xl">
-                Browse your own repositories, discover open public repositories to collaborate on, and accept invitations to private team codebases.
+
+              <p className="hero-description">
+                Welcome back, <strong>{userName}</strong>. Your
+                workspace is ready. Pick up where you left off
+                and bring your next idea to life.
               </p>
+
+              <div className="hero-actions">
+                <button
+                  type="button"
+                  className="hero-primary-btn"
+                  onClick={() => setShowCreateModal(true)}
+                >
+                  <Plus size={17} />
+                  Create a repository
+                  <ArrowRight size={16} />
+                </button>
+
+                <div className="hero-connection">
+                  <span
+                    className={`connection-dot ${
+                      isConnected ? "online" : "offline"
+                    }`}
+                  />
+                  {isConnected
+                    ? "All systems operational"
+                    : "Currently offline"}
+                </div>
+              </div>
+
+              <div className="hero-stats">
+                <div className="hero-stat">
+                  <span className="hero-stat-number">
+                    {visibleProjects.length}
+                  </span>
+                  <span className="hero-stat-label">
+                    Accessible repositories
+                  </span>
+                </div>
+
+                <div className="hero-stat-divider" />
+
+                <div className="hero-stat">
+                  <span className="hero-stat-number">
+                    {ownedProjects.length}
+                  </span>
+                  <span className="hero-stat-label">
+                    Your repositories
+                  </span>
+                </div>
+
+                <div className="hero-stat-divider" />
+
+                <div className="hero-stat">
+                  <span className="hero-stat-number">
+                    {myPendingRequests.length}
+                  </span>
+                  <span className="hero-stat-label">
+                    Pending actions
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="bg-[#0F172A]/80 border border-[#334155] rounded-2xl p-4 text-center min-w-[100px]">
-                <div className="text-xl font-bold text-white font-mono">{visibleProjects.length}</div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Visible Repos</div>
-              </div>
-              <div className="bg-[#0F172A]/80 border border-[#334155] rounded-2xl p-4 text-center min-w-[100px]">
-                <div className="text-xl font-bold text-emerald-400 font-mono">
-                  {visibleProjects.filter(p => p.ownerUsername === currentUser.username || p.ownerId === currentUser.id).length}
+            {/* DECORATIVE EDITOR PREVIEW */}
+            <div className="hero-preview">
+              <div className="preview-window">
+                <div className="preview-topbar">
+                  <div className="preview-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+
+                  <span className="preview-filename">
+                    devsync / workspace
+                  </span>
+
+                  <span className="preview-status">LIVE</span>
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Owned by You</div>
+
+                <div className="preview-body">
+                  <div className="preview-sidebar">
+                    <div className="preview-sidebar-icon active">
+                      <FolderGit2 size={16} />
+                    </div>
+                    <div className="preview-sidebar-icon">
+                      <Users size={16} />
+                    </div>
+                    <div className="preview-sidebar-icon">
+                      <Layers size={16} />
+                    </div>
+                  </div>
+
+                  <div className="preview-editor">
+                    <div className="preview-breadcrumb">
+                      src / collaboration.js
+                    </div>
+
+                    <div className="code-line">
+                      <span className="line-no">01</span>
+                      <span className="code-purple">const</span>{" "}
+                      <span className="code-blue">workspace</span> = {"{"}
+                    </div>
+
+                    <div className="code-line">
+                      <span className="line-no">02</span>
+                      &nbsp;&nbsp;team:{" "}
+                      <span className="code-green">"together"</span>,
+                    </div>
+
+                    <div className="code-line">
+                      <span className="line-no">03</span>
+                      &nbsp;&nbsp;sync:{" "}
+                      <span className="code-orange">true</span>,
+                    </div>
+
+                    <div className="code-line">
+                      <span className="line-no">04</span>
+                      &nbsp;&nbsp;creativity:{" "}
+                      <span className="code-green">"unlimited"</span>
+                    </div>
+
+                    <div className="code-line">
+                      <span className="line-no">05</span>
+                      {"};"}
+                    </div>
+
+                    <div className="code-line code-spacer">
+                      <span className="line-no">06</span>
+                    </div>
+
+                    <div className="code-line">
+                      <span className="line-no">07</span>
+                      <span className="code-purple">await</span>{" "}
+                      <span className="code-blue">
+                        buildSomethingGreat
+                      </span>
+                      ();
+                    </div>
+
+                    <div className="preview-cursor">
+                      <span />
+                      <small>you</small>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="preview-footer">
+                  <span>
+                    <span className="connection-dot online" />
+                    Workspace connected
+                  </span>
+                  <span>main*</span>
+                </div>
+              </div>
+
+              <div className="floating-chip chip-collab">
+                <Users size={15} />
+                <span>Built for collaboration</span>
+              </div>
+
+              <div className="floating-chip chip-sync">
+                <span className="chip-sync-icon">
+                  <Zap size={14} />
+                </span>
+                <span>Real-time sync</span>
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Pending Requests & Invitations Section */}
+        {/* PENDING REQUESTS */}
         {myPendingRequests.length > 0 && (
-          <div className="bg-gradient-to-r from-indigo-950/80 via-[#1E293B] to-[#1E293B] border border-indigo-500/50 rounded-2xl p-5 shadow-xl space-y-3 animate-in fade-in slide-in-from-top-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2 text-indigo-300 font-semibold text-xs">
-                <Mail className="h-4 w-4 text-indigo-400" />
-                <span>Pending Action Items ({myPendingRequests.length})</span>
+          <section className="dashboard-pending-section">
+            <div className="section-heading">
+              <div>
+                <div className="section-icon">
+                  <Mail size={17} />
+                </div>
+                <div>
+                  <h2>
+                    Pending Action Items
+                    <span className="section-count">
+                      {myPendingRequests.length}
+                    </span>
+                  </h2>
+                  <p>Review your invitations and join requests.</p>
+                </div>
               </div>
-              <span className="text-[10px] text-slate-400">Accept to grant or gain access</span>
+
+              <span className="section-side-note">
+                Accept to grant or gain access
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {myPendingRequests.map((req) => {
-                const isJoinRequest = req.type === "join_request";
+            <div className="pending-grid">
+              {myPendingRequests.map((request) => {
+                const isJoinRequest =
+                  request.type === "join_request";
+
                 return (
-                  <div 
-                    key={req.id}
-                    className="bg-[#0F172A] border border-[#334155] rounded-xl p-4 flex flex-col justify-between space-y-3"
+                  <div
+                    key={request.id}
+                    className="pending-card"
                   >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-xs font-bold text-white flex items-center space-x-1.5">
-                          <FolderGit2 className="h-3.5 w-3.5 text-indigo-400" />
-                          <span>{req.projectName}</span>
-                        </h4>
-                        <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
-                          isJoinRequest 
-                            ? "bg-amber-950/80 text-amber-300 border-amber-800"
-                            : "bg-indigo-950 text-indigo-300 border-indigo-800"
-                        }`}>
-                          {isJoinRequest ? "Join Request" : "Invitation"}
+                    <div className="pending-card-top">
+                      <div className="pending-project-icon">
+                        <FolderGit2 size={17} />
+                      </div>
+
+                      <div className="pending-card-info">
+                        <h3>{request.projectName}</h3>
+                        <span>
+                          {isJoinRequest
+                            ? "Join Request"
+                            : "Repository Invitation"}
                         </span>
                       </div>
 
-                      <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">
-                        {isJoinRequest 
-                          ? `@${req.fromUsername} wants to join as a collaborator on your repository.`
-                          : req.projectDescription || "You were invited to collaborate."}
-                      </p>
-
-                      <div className="text-[10px] text-slate-500 mt-2">
-                        From <strong className="text-slate-300">@{req.fromUsername}</strong> ({req.fromUserName}) • {req.createdAt}
-                      </div>
+                      <span
+                        className={`pending-type ${
+                          isJoinRequest ? "join-type" : "invite-type"
+                        }`}
+                      >
+                        {isJoinRequest ? "Request" : "Invite"}
+                      </span>
                     </div>
 
-                    <div className="flex items-center space-x-2 pt-2 border-t border-[#334155]/60">
+                    <p className="pending-description">
+                      {isJoinRequest
+                        ? `@${request.fromUsername} wants to join your repository as a collaborator.`
+                        : request.projectDescription ||
+                          "You were invited to collaborate."}
+                    </p>
+
+                    <div className="pending-from">
+                      From{" "}
+                      <strong>
+                        @{request.fromUsername || "developer"}
+                      </strong>
+                      {request.fromUserName
+                        ? ` (${request.fromUserName})`
+                        : ""}
+                      {" · "}
+                      {request.createdAt || "Recently"}
+                    </div>
+
+                    <div className="pending-actions">
                       <button
-                        onClick={() => onAcceptInvite(req)}
-                        className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors flex items-center justify-center space-x-1.5 cursor-pointer shadow-md"
+                        type="button"
+                        className="pending-accept"
+                        onClick={() => onAcceptInvite?.(request)}
                       >
-                        <Check className="h-3.5 w-3.5" />
-                        <span>{isJoinRequest ? "Approve Join Request" : "Accept Invitation"}</span>
+                        <Check size={15} />
+                        {isJoinRequest
+                          ? "Approve Request"
+                          : "Accept Invitation"}
                       </button>
+
                       <button
-                        onClick={() => onDeclineInvite(req.id)}
-                        className="py-1.5 px-3 rounded-lg bg-[#1E293B] hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 border border-[#334155] text-xs transition-colors cursor-pointer"
+                        type="button"
+                        className="pending-decline"
+                        onClick={() =>
+                          onDeclineInvite?.(request.id)
+                        }
                         title="Decline"
+                        aria-label="Decline request"
                       >
-                        <X className="h-3.5 w-3.5" />
+                        <X size={16} />
                       </button>
                     </div>
                   </div>
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* Projects Control Bar: Search + Filters */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-          {/* Search Box */}
-          <div className="relative w-full sm:w-80">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search repositories by name or tech stack..."
-              className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#1E293B] border border-[#334155] focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs text-white placeholder-slate-500 outline-none transition-all"
-            />
+        {/* REPOSITORY TOOLBAR */}
+        <section className="dashboard-toolbar">
+          <div className="toolbar-heading">
+            <div>
+              <span className="toolbar-eyebrow">
+                YOUR WORKSPACE
+              </span>
+              <h2>Repositories</h2>
+              <p>All your accessible projects in one place.</p>
+            </div>
           </div>
 
-          {/* Filter Tabs */}
-          <div className="flex items-center space-x-1.5 bg-[#1E293B] p-1 rounded-xl border border-[#334155] text-xs font-medium self-stretch sm:self-auto overflow-x-auto">
-            <button
-              onClick={() => setFilterType("all")}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                filterType === "all" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              All Visible ({visibleProjects.length})
-            </button>
-            <button
-              onClick={() => setFilterType("owned")}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                filterType === "owned" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              My Repositories
-            </button>
-            <button
-              onClick={() => setFilterType("public")}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                filterType === "public" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Public Repos
-            </button>
-            <button
-              onClick={() => setFilterType("shared")}
-              className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
-                filterType === "shared" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
-              }`}
-            >
-              Accepted Teams
-            </button>
-          </div>
-        </div>
+          <div className="toolbar-controls">
+            <div className="dashboard-search">
+              <Search size={17} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(event) =>
+                  setSearchQuery(event.target.value)
+                }
+                placeholder="Search repositories..."
+              />
 
-        {/* Repositories Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Clear search"
+                >
+                  <X size={15} />
+                </button>
+              )}
+            </div>
+
+            <div className="dashboard-filter-tabs">
+              {[
+                ["all", "All"],
+                ["owned", "My Repositories"],
+                ["public", "Public"],
+                ["shared", "Shared"],
+              ].map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  onClick={() => setFilterType(value)}
+                  className={
+                    filterType === value ? "active" : ""
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* REPOSITORY GRID */}
+        <section className="dashboard-repo-grid">
           {visibleProjects.map((project) => {
-            const isOwner = project.ownerId === currentUser.id || project.ownerUsername === currentUser.username;
+            const isOwner =
+              project.ownerId === userId ||
+              project.ownerUsername === username;
+
             const isCollaborator = project.collaborators?.some(
-              (c) => c.id === currentUser.id || c.username === currentUser.username
+              (collaborator) =>
+                collaborator.id === userId ||
+                collaborator.username === username
             );
+
             const isPublic = project.visibility === "public";
             const collaborators = project.collaborators || [];
 
-            // Check if current user sent a pending join request for this public repo
             const hasPendingJoinRequest = invitations.some(
-              (inv) => inv.projectId === project.id &&
-                       inv.type === "join_request" &&
-                       (inv.fromUserId === currentUser.id || inv.fromUsername === currentUser.username) &&
-                       inv.status === "pending"
+              (invitation) =>
+                invitation.projectId === project.id &&
+                invitation.type === "join_request" &&
+                (invitation.fromUserId === userId ||
+                  invitation.fromUsername === username) &&
+                invitation.status === "pending"
             );
 
             return (
-              <div
+              <article
                 key={project.id}
-                className="bg-[#1E293B] border border-[#334155] hover:border-slate-500/80 rounded-2xl p-5 shadow-xl flex flex-col justify-between transition-all group"
+                className="dashboard-repo-card"
               >
-                <div>
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-center space-x-2">
-                      <div className="h-8 w-8 rounded-lg bg-[#0F172A] border border-[#334155] flex items-center justify-center text-indigo-400 group-hover:text-white group-hover:bg-indigo-600 transition-colors">
-                        <FolderGit2 className="h-4 w-4" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm font-bold text-white group-hover:text-indigo-300 transition-colors">
-                          {project.name}
-                        </h3>
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          Owner: @{project.ownerUsername || "user"}
-                        </span>
-                      </div>
+                <div className="repo-card-top">
+                  <div className="repo-heading">
+                    <div className="dashboard-repo-icon">
+                      <FolderGit2 size={20} />
                     </div>
 
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#0F172A] border border-[#334155] text-slate-400 flex items-center space-x-1">
-                      {project.visibility === "private" ? (
-                        <>
-                          <Lock className="h-2.5 w-2.5 text-amber-400" />
-                          <span>Private</span>
-                        </>
-                      ) : (
-                        <>
-                          <Globe className="h-2.5 w-2.5 text-emerald-400" />
-                          <span>Public</span>
-                        </>
-                      )}
-                    </span>
-                  </div>
-
-                  {/* Description */}
-                  <p className="text-xs text-slate-400 mt-3 line-clamp-2 min-h-[32px]">
-                    {project.description}
-                  </p>
-
-                  {/* Metadata Row: Language + Updated */}
-                  <div className="mt-4 flex items-center space-x-3 text-[11px] text-slate-400">
-                    <span className="flex items-center space-x-1">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" />
-                      <span>{project.language}</span>
-                    </span>
-                    <span>•</span>
-                    <span className="flex items-center space-x-1">
-                      <Clock className="h-3 w-3 text-slate-500" />
-                      <span>{project.updatedAt || "Active"}</span>
-                    </span>
-                  </div>
-
-                  {/* Collaborators row */}
-                  <div className="mt-4 pt-3 border-t border-[#334155]/60 flex items-center justify-between">
-                    <div className="flex items-center space-x-1">
-                      <Users className="h-3.5 w-3.5 text-slate-400 mr-1" />
-                      <div className="flex -space-x-1.5 overflow-hidden">
-                        {collaborators.slice(0, 4).map((c, idx) => (
-                          <div
-                            key={idx}
-                            className="h-5 w-5 rounded-full flex items-center justify-center text-[9px] font-bold text-white ring-2 ring-[#1E293B]"
-                            style={{ backgroundColor: c.avatarColor || "#6366F1" }}
-                            title={`${c.name} (@${c.username || c.name}) - ${c.role}`}
-                          >
-                            {c.name?.[0] || "U"}
-                          </div>
-                        ))}
-                      </div>
-                      {collaborators.length > 4 && (
-                        <span className="text-[10px] text-slate-400 ml-1">+{collaborators.length - 4}</span>
-                      )}
+                    <div className="repo-title-area">
+                      <h3>{project.name}</h3>
+                      <span>
+                        @{project.ownerUsername || "user"}
+                      </span>
                     </div>
+                  </div>
 
-                    {/* Invite Button only for Owner / Collaborator */}
-                    {(isOwner || isCollaborator) && (
-                      <button
-                        onClick={() => handleOpenInvite(project)}
-                        className="text-[11px] text-indigo-400 hover:text-indigo-300 font-medium flex items-center space-x-1 cursor-pointer"
-                      >
-                        <UserPlus className="h-3 w-3" />
-                        <span>Invite</span>
-                      </button>
+                  <span
+                    className={`dashboard-visibility ${
+                      isPublic ? "public" : "private"
+                    }`}
+                  >
+                    {isPublic ? (
+                      <Globe size={12} />
+                    ) : (
+                      <Lock size={12} />
                     )}
-                  </div>
+                    {isPublic ? "Public" : "Private"}
+                  </span>
                 </div>
 
-                {/* Primary Action Button */}
-                <div className="mt-5 pt-3">
+                <p className="repo-description">
+                  {project.description ||
+                    "No description provided."}
+                </p>
+
+                <div className="repo-metadata">
+                  <span>
+                    <span className="language-dot" />
+                    {project.language || "Not specified"}
+                  </span>
+
+                  <span className="metadata-separator">·</span>
+
+                  <span>
+                    <Clock size={13} />
+                    {project.updatedAt || "Active"}
+                  </span>
+                </div>
+
+                <div className="repo-collaborators">
+                  <div className="collaborator-list">
+                    <Users size={15} />
+
+                    <div className="avatar-stack">
+                      {collaborators.slice(0, 4).map(
+                        (collaborator, index) => (
+                          <div
+                            key={collaborator.id || index}
+                            className="dashboard-avatar"
+                            style={{
+                              backgroundColor:
+                                collaborator.avatarColor ||
+                                "#B98B6E",
+                            }}
+                            title={`${collaborator.name || "Developer"} - ${
+                              collaborator.role || "Member"
+                            }`}
+                          >
+                            {collaborator.name?.[0] || "U"}
+                          </div>
+                        )
+                      )}
+                    </div>
+
+                    {collaborators.length > 4 && (
+                      <span className="extra-collaborators">
+                        +{collaborators.length - 4}
+                      </span>
+                    )}
+                  </div>
+
+                  {(isOwner || isCollaborator) && (
+                    <button
+                      type="button"
+                      className="dashboard-text-action"
+                      onClick={() => handleOpenInvite(project)}
+                    >
+                      <UserPlus size={14} />
+                      Invite
+                    </button>
+                  )}
+                </div>
+
+                <div className="repo-card-footer">
                   {isOwner || isCollaborator ? (
                     <button
-                      onClick={() => onOpenWorkspace(project)}
-                      className="w-full py-2 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-semibold text-xs transition-all shadow-md flex items-center justify-center space-x-2 cursor-pointer"
+                      type="button"
+                      className="dashboard-launch-button"
+                      onClick={() => onOpenWorkspace?.(project)}
                     >
                       <span>Launch Editor</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
+                      <ArrowRight size={16} />
                     </button>
                   ) : isPublic ? (
                     hasPendingJoinRequest ? (
-                      <div className="w-full py-2 px-3 rounded-xl bg-amber-950/40 border border-amber-700/60 text-amber-300 text-xs text-center flex items-center justify-center space-x-1.5">
-                        <Clock className="h-3.5 w-3.5 animate-pulse" />
-                        <span>Join Request Pending Approval</span>
+                      <div className="join-pending">
+                        <Clock size={15} />
+                        Join request pending
                       </div>
                     ) : (
-                      <div className="flex items-center space-x-2">
+                      <div className="public-repo-actions">
                         <button
-                          onClick={() => handleRequestToJoin(project)}
-                          className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs transition-colors flex items-center justify-center space-x-1.5 cursor-pointer shadow-md"
+                          type="button"
+                          className="request-join-button"
+                          onClick={() =>
+                            handleRequestToJoin(project)
+                          }
                         >
-                          <SendHorizontal className="h-3.5 w-3.5" />
-                          <span>Request to Join</span>
+                          <SendHorizontal size={14} />
+                          Request to Join
                         </button>
+
                         <button
-                          onClick={() => onOpenWorkspace(project)}
-                          className="py-2 px-3 rounded-xl bg-[#0F172A] hover:bg-[#141e33] border border-[#334155] text-slate-300 text-xs flex items-center space-x-1 cursor-pointer"
-                          title="Preview Code"
+                          type="button"
+                          className="preview-button"
+                          onClick={() =>
+                            onOpenWorkspace?.(project)
+                          }
+                          title="Preview repository"
                         >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Preview</span>
+                          <Eye size={15} />
+                          Preview
                         </button>
                       </div>
                     )
                   ) : null}
                 </div>
-              </div>
+              </article>
             );
           })}
 
-          {/* Create Repo Tile */}
+          {/* CREATE REPOSITORY TILE */}
           <button
+            type="button"
+            className="dashboard-create-tile"
             onClick={() => setShowCreateModal(true)}
-            className="border-2 border-dashed border-[#334155] hover:border-indigo-500/80 rounded-2xl p-6 flex flex-col items-center justify-center text-center space-y-2 text-slate-400 hover:text-white transition-all cursor-pointer group min-h-[220px]"
           >
-            <div className="h-10 w-10 rounded-xl bg-[#1E293B] border border-[#334155] flex items-center justify-center text-slate-400 group-hover:text-indigo-400 group-hover:bg-indigo-950/60 transition-colors">
-              <Plus className="h-5 w-5" />
+            <div className="dashboard-create-icon">
+              <Plus size={24} />
             </div>
-            <div className="font-semibold text-xs text-white">Create New Repository</div>
-            <p className="text-[11px] text-slate-500 max-w-[200px]">
-              Set up a private or public project with lease-based symbol concurrency
+
+            <h3>Create New Repository</h3>
+
+            <p>
+              Start a new project and collaborate with your team
+              using real-time synchronization.
             </p>
+
+            <span className="create-tile-link">
+              Get started <ArrowRight size={15} />
+            </span>
           </button>
-        </div>
+
+          {visibleProjects.length === 0 && (
+            <div className="dashboard-empty-state">
+              <div className="empty-state-icon">
+                <FolderGit2 size={27} />
+              </div>
+
+              <h3>No repositories found</h3>
+
+              <p>
+                {searchQuery
+                  ? "Try changing your search or selected filter."
+                  : "Create your first repository to get started."}
+              </p>
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setFilterType("all");
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       </main>
 
-      {/* Modal: Create Repository */}
+      {/* CREATE REPOSITORY MODAL */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1E293B] border border-[#475569] rounded-2xl p-6 w-full max-w-md shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-[#334155] mb-4">
-              <div className="flex items-center space-x-2">
-                <FolderGit2 className="h-5 w-5 text-indigo-400" />
-                <h3 className="text-sm font-bold text-white">Create New Repository</h3>
+        <div
+          className="dashboard-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeCreateModal();
+            }
+          }}
+        >
+          <div
+            className="dashboard-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-modal-title"
+          >
+            <div className="modal-header">
+              <div className="modal-heading-icon">
+                <FolderGit2 size={19} />
               </div>
+
+              <div>
+                <h2 id="create-modal-title">
+                  Create Repository
+                </h2>
+                <p>Set up your next development project.</p>
+              </div>
+
               <button
-                onClick={() => setShowCreateModal(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+                type="button"
+                className="modal-close"
+                onClick={closeCreateModal}
+                aria-label="Close modal"
               >
-                <X className="h-4 w-4" />
+                <X size={18} />
               </button>
             </div>
 
             {createError && (
-              <div className="mb-4 p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/50 flex items-center space-x-2 text-xs text-rose-200">
-                <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
-                <span>{createError}</span>
+              <div className="modal-error">
+                <AlertCircle size={16} />
+                {createError}
               </div>
             )}
 
-            <form onSubmit={handleCreateSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Repository Name
-                </label>
+            <form
+              className="dashboard-form"
+              onSubmit={handleCreateSubmit}
+            >
+              <label>
+                Repository Name
                 <input
                   type="text"
                   value={repoName}
-                  onChange={(e) => setRepoName(e.target.value)}
+                  onChange={(event) =>
+                    setRepoName(event.target.value)
+                  }
                   placeholder="e.g. order-processing-service"
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none"
                   autoFocus
                 />
-              </div>
+              </label>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Description
-                </label>
+              <label>
+                Description
                 <textarea
                   value={repoDesc}
-                  onChange={(e) => setRepoDesc(e.target.value)}
-                  placeholder="Brief summary of code and service role..."
-                  rows={2}
-                  className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none resize-none"
+                  onChange={(event) =>
+                    setRepoDesc(event.target.value)
+                  }
+                  placeholder="Briefly describe your project..."
+                  rows={3}
                 />
-              </div>
+              </label>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Tech Stack / Language
-                  </label>
+              <div className="modal-form-grid">
+                <label>
+                  Language / Tech Stack
                   <select
                     value={repoLanguage}
-                    onChange={(e) => setRepoLanguage(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none"
+                    onChange={(event) =>
+                      setRepoLanguage(event.target.value)
+                    }
                   >
-                    <option value="Python / Node.js">Python / Node.js</option>
-                    <option value="TypeScript / React">TypeScript / React</option>
+                    <option value="Python / Node.js">
+                      Python / Node.js
+                    </option>
+                    <option value="TypeScript / React">
+                      TypeScript / React
+                    </option>
                     <option value="Go / gRPC">Go / gRPC</option>
                     <option value="Rust">Rust</option>
                   </select>
-                </div>
+                </label>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Visibility
-                  </label>
+                <label>
+                  Visibility
                   <select
                     value={repoVisibility}
-                    onChange={(e) => setRepoVisibility(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none"
+                    onChange={(event) =>
+                      setRepoVisibility(event.target.value)
+                    }
                   >
-                    <option value="private">Private (Only accepted invites)</option>
-                    <option value="public">Public (Open for join requests)</option>
+                    <option value="private">Private</option>
+                    <option value="public">Public</option>
                   </select>
-                </div>
+                </label>
               </div>
 
-              <div className="pt-2 flex items-center justify-end space-x-2">
+              <p className="modal-helper">
+                Private repositories are visible only to their
+                owners and accepted collaborators.
+              </p>
+
+              <div className="modal-actions">
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-3.5 py-2 text-xs text-slate-400 hover:text-white rounded-xl bg-[#0F172A] border border-[#334155] cursor-pointer"
+                  className="modal-cancel"
+                  onClick={closeCreateModal}
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-white rounded-xl bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30 cursor-pointer"
+                  className="modal-submit"
                 >
+                  <Plus size={16} />
                   Create Repository
                 </button>
               </div>
@@ -736,97 +1107,130 @@ export function Dashboard({
         </div>
       )}
 
-      {/* Modal: Invite Teammates */}
+      {/* INVITE TEAMMATE MODAL */}
       {showInviteModal && selectedProjectForInvite && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#1E293B] border border-[#475569] rounded-2xl p-6 w-full max-w-md shadow-2xl animate-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-[#334155] mb-4">
-              <div className="flex items-center space-x-2">
-                <UserPlus className="h-5 w-5 text-indigo-400" />
-                <div>
-                  <h3 className="text-sm font-bold text-white">Invite Teammate</h3>
-                  <p className="text-[11px] text-slate-400">to project: <strong className="text-indigo-300">{selectedProjectForInvite.name}</strong></p>
-                </div>
+        <div
+          className="dashboard-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeInviteModal();
+            }
+          }}
+        >
+          <div
+            className="dashboard-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="invite-modal-title"
+          >
+            <div className="modal-header">
+              <div className="modal-heading-icon">
+                <UserPlus size={19} />
               </div>
+
+              <div>
+                <h2 id="invite-modal-title">
+                  Invite Teammate
+                </h2>
+                <p>
+                  Add a collaborator to{" "}
+                  <strong>
+                    {selectedProjectForInvite.name}
+                  </strong>
+                </p>
+              </div>
+
               <button
-                onClick={() => setShowInviteModal(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer"
+                type="button"
+                className="modal-close"
+                onClick={closeInviteModal}
+                aria-label="Close modal"
               >
-                <X className="h-4 w-4" />
+                <X size={18} />
               </button>
             </div>
 
             {inviteSuccess ? (
-              <div className="p-4 rounded-xl bg-emerald-950/80 border border-emerald-500 text-center space-y-2">
-                <CheckCircle2 className="h-6 w-6 text-emerald-400 mx-auto" />
-                <p className="text-xs font-semibold text-white">Invitation dispatched successfully!</p>
-                <p className="text-[11px] text-slate-400">The teammate can now accept this invite from their dashboard.</p>
+              <div className="invite-success">
+                <div className="success-icon">
+                  <CheckCircle2 size={27} />
+                </div>
+
+                <h3>Invitation sent!</h3>
+
+                <p>
+                  Your teammate can accept the invitation from
+                  their DevSync dashboard.
+                </p>
               </div>
             ) : (
-              <form onSubmit={handleSendInviteSubmit} className="space-y-4">
+              <form
+                className="dashboard-form"
+                onSubmit={handleSendInviteSubmit}
+              >
                 {inviteError && (
-                  <div className="p-2.5 rounded-lg bg-rose-950/60 border border-rose-500/50 flex items-center space-x-2 text-xs text-rose-200">
-                    <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
-                    <span>{inviteError}</span>
+                  <div className="modal-error">
+                    <AlertCircle size={16} />
+                    {inviteError}
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Teammate's Unique Username or Email
-                  </label>
+                <label>
+                  Teammate Username or Email
                   <input
                     type="text"
                     value={inviteTargetUser}
-                    onChange={(e) => setInviteTargetUser(e.target.value)}
-                    placeholder="Enter teammate's @username or email"
-                    className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none"
+                    onChange={(event) =>
+                      setInviteTargetUser(event.target.value)
+                    }
+                    placeholder="@username or email@example.com"
                     autoFocus
                   />
-                </div>
+                </label>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Access Permission Role
-                  </label>
+                <label>
+                  Access Permission
                   <select
                     value={inviteRole}
-                    onChange={(e) => setInviteRole(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none cursor-pointer"
+                    onChange={(event) =>
+                      setInviteRole(event.target.value)
+                    }
                   >
-                    <option value="Collaborator">Collaborator (Acquire & Release Symbol Locks)</option>
-                    <option value="Reviewer">Reviewer (Audit Locks & Read Code)</option>
-                    <option value="Admin">Admin (Full Project Management)</option>
+                    <option value="Collaborator">
+                      Collaborator
+                    </option>
+                    <option value="Reviewer">Reviewer</option>
+                    <option value="Admin">Admin</option>
                   </select>
-                </div>
+                </label>
 
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Personal Invitation Message (Optional)
-                  </label>
+                <label>
+                  Personal Message (Optional)
                   <input
                     type="text"
                     value={inviteNote}
-                    onChange={(e) => setInviteNote(e.target.value)}
-                    placeholder="Hey! Join this repo to coordinate changes without merge collisions."
-                    className="w-full px-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 text-xs text-white outline-none"
+                    onChange={(event) =>
+                      setInviteNote(event.target.value)
+                    }
+                    placeholder="Add a short invitation message..."
                   />
-                </div>
+                </label>
 
-                <div className="pt-2 flex items-center justify-end space-x-2">
+                <div className="modal-actions">
                   <button
                     type="button"
-                    onClick={() => setShowInviteModal(false)}
-                    className="px-3.5 py-2 text-xs text-slate-400 hover:text-white rounded-xl bg-[#0F172A] border border-[#334155] cursor-pointer"
+                    className="modal-cancel"
+                    onClick={closeInviteModal}
                   >
                     Cancel
                   </button>
+
                   <button
                     type="submit"
-                    className="px-4 py-2 text-xs font-semibold text-white rounded-xl bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-600/30 flex items-center space-x-1.5 cursor-pointer"
+                    className="modal-submit"
                   >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    <span>Send Invite</span>
+                    <UserPlus size={16} />
+                    Send Invitation
                   </button>
                 </div>
               </form>

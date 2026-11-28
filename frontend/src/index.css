@@ -1,81 +1,143 @@
+
 @import "tailwindcss";
 
 @layer base {
   :root {
     --font-mono: "JetBrains Mono", monospace;
-    --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont,
+      "Segoe UI", Roboto, sans-serif;
 
-    /* OLED Dark Mode Palette Tokens */
-    --color-bg: #0f172a;
-    --color-surface: #1e293b;
-    --color-surface-hover: #27354f;
-    --color-card: #141e33;
-    --color-border: #334155;
-    --color-border-subtle: #1e293b;
-    --color-muted: #94a3b8;
-    
-    /* Semantic Status Tokens */
-    --color-self-lock: #22c55e;
-    --color-other-lock: #f59e0b;
-    --color-collision: #ef4444;
-    --color-intent-ring: #6366f1;
+    /* DevSync warm light theme */
+    --color-bg: #fffdf9;
+    --color-surface: #f5f1eb;
+    --color-surface-hover: #eee7df;
+    --color-card: #ffffff;
+    --color-border: #e6dfd6;
+    --color-border-subtle: #f0ebe5;
+    --color-muted: #68635d;
+    --color-text: #161616;
+    --color-accent: #b98b6e;
+    --color-accent-hover: #a7795e;
+
+    /* Semantic collaboration colours */
+    --color-self-lock: #22a06b;
+    --color-other-lock: #d99a36;
+    --color-collision: #dc5656;
+    --color-intent-ring: #b98b6e;
+
+    color-scheme: light;
+  }
+
+  [data-theme="dark"] {
+    --color-bg: #161616;
+    --color-surface: #201e1b;
+    --color-surface-hover: #2b2824;
+    --color-card: #211f1c;
+    --color-border: #39342f;
+    --color-border-subtle: #302c28;
+    --color-muted: #aaa198;
+    --color-text: #f7f3ed;
+    --color-accent: #c49778;
+    --color-accent-hover: #d3a587;
+
+    --color-self-lock: #35c98a;
+    --color-other-lock: #e9ad4d;
+    --color-collision: #ef6969;
+    --color-intent-ring: #c49778;
+
+    color-scheme: dark;
+  }
+
+  * {
+    box-sizing: border-box;
   }
 
   body {
     background-color: var(--color-bg);
-    color: #f8fafc;
+    color: var(--color-text);
     font-family: var(--font-sans);
     overflow-x: hidden;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
 
-  code, pre, .font-mono {
+  code,
+  pre,
+  .font-mono {
     font-family: var(--font-mono);
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
   }
 }
 
-/* Custom Scrollbar for dense IDE feels */
+/* Fine grid background */
+.devsync-grid {
+  background-image:
+    linear-gradient(rgba(185, 139, 110, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(185, 139, 110, 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+[data-theme="dark"] .devsync-grid {
+  background-image:
+    linear-gradient(rgba(196, 151, 120, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(196, 151, 120, 0.07) 1px, transparent 1px);
+}
+
+/* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: var(--color-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 3px;
+  background: var(--color-border);
+  border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: var(--color-accent);
 }
 
+/* Collaboration animations */
 @keyframes pulseGlow {
-  0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px rgba(34, 197, 94, 0.6)); }
-  50% { opacity: 0.6; filter: drop-shadow(0 0 2px rgba(34, 197, 94, 0.2)); }
+  0%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(34, 160, 107, 0.5));
+  }
+  50% {
+    opacity: 0.65;
+    filter: drop-shadow(0 0 2px rgba(34, 160, 107, 0.2));
+  }
 }
 
 .animate-pulse-glow {
-  animation: pulseGlow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  animation: pulseGlow 2s ease-in-out infinite;
 }
 
-/* Monaco Gutter Lock Glyphs */
+/* Monaco lock indicators */
 .monaco-glyph-lock-mine {
-  background: #22c55e;
+  background: #22a06b;
   border-radius: 50%;
   margin-left: 5px;
   width: 8px !important;
   height: 8px !important;
-  box-shadow: 0 0 6px rgba(34, 197, 94, 0.8);
+  box-shadow: 0 0 6px rgba(34, 160, 107, 0.7);
 }
 
 .monaco-glyph-lock-peer {
-  background: #f59e0b;
+  background: #d99a36;
   border-radius: 50%;
   margin-left: 5px;
   width: 8px !important;
   height: 8px !important;
-  box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
+  box-shadow: 0 0 6px rgba(217, 154, 54, 0.7);
 }
