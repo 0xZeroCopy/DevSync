@@ -8,27 +8,48 @@ import {
   ArrowUpRight,
   CheckCircle2,
   XCircle,
-  Play
+  Play,
+  History
 } from "lucide-react";
 import { TerminalPanel } from "./TerminalPanel";
 
 export function BottomDrawer({ 
   events = [], 
+  intentLogs = [],
+  executions = [],
   activeFile, 
   activeProject,
   files = [],
+  projectRole = "Editor",
+  onRecordExecution,
   onRunCode,
   isRunning 
 }) {
   const [isExpanded, setIsExpanded] = useState(true);
-  const [activeTab, setActiveTab] = useState("TERMINAL"); // "TERMINAL" | "TELEMETRY"
+  const [activeTab, setActiveTab] = useState("TERMINAL"); // "TERMINAL" | "TELEMETRY" | "HISTORY"
   const [filter, setFilter] = useState("ALL"); // ALL | ACQUIRED | DENIED | RELEASED
 
-  const filteredEvents = events.filter((ev) => {
+  const combinedEvents = [
+    ...events,
+    ...intentLogs.map((log) => ({
+      id: `db_${log.id}`,
+      timestamp: log.createdAt ? new Date(log.createdAt).toLocaleTimeString() : "",
+      direction: "DB",
+      type: log.eventType,
+      payload: {
+        symbolPath: log.symbolPath,
+        reason: log.reason,
+        intent: log.intent || log.note,
+        ownerName: log.userName,
+      },
+    })),
+  ];
+
+  const filteredEvents = combinedEvents.filter((ev) => {
     if (filter === "ALL") return true;
     if (filter === "ACQUIRED") return ev.type.includes("ACQUIRED");
     if (filter === "DENIED") return ev.type.includes("DENIED");
-    if (filter === "RELEASED") return ev.type.includes("RELEASED");
+    if (filter === "RELEASED") return ev.type.includes("RELEASED") || ev.type.includes("EXPIRED");
     return true;
   });
 
@@ -66,9 +87,28 @@ export function BottomDrawer({
             }`}
           >
             <Activity className="h-3.5 w-3.5 text-indigo-400" />
-            <span>WebSocket Audit Stream</span>
+            <span>Intent & Audit Stream</span>
             <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-indigo-950/80 border border-indigo-800 text-indigo-300">
-              {events.length}
+              {combinedEvents.length}
+            </span>
+          </button>
+
+          {/* Tab 3: Execution History */}
+          <button
+            onClick={() => {
+              setActiveTab("HISTORY");
+              setIsExpanded(true);
+            }}
+            className={`flex items-center space-x-1.5 px-3 py-1 rounded cursor-pointer transition-colors text-[11px] font-semibold ${
+              activeTab === "HISTORY"
+                ? "bg-[#0F172A] text-amber-400 border border-[#334155]"
+                : "text-slate-400 hover:text-white"
+            }`}
+          >
+            <History className="h-3.5 w-3.5 text-amber-400" />
+            <span>Execution History</span>
+            <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-amber-950/80 border border-amber-800 text-amber-300">
+              {executions.length}
             </span>
           </button>
         </div>
@@ -108,9 +148,41 @@ export function BottomDrawer({
               activeFile={activeFile}
               activeProject={activeProject}
               files={files}
+              projectRole={projectRole}
+              onRecordExecution={onRecordExecution}
               onRunCode={onRunCode}
               isRunning={isRunning}
             />
+          ) : activeTab === "HISTORY" ? (
+            <div className="h-full overflow-y-auto p-2 font-mono text-[11px] space-y-1 divide-y divide-[#1E293B] bg-[#0F172A]">
+              {executions.length === 0 ? (
+                <div className="text-center py-10 text-slate-500">
+                  No executions recorded yet. Run a file in the Sandbox Terminal to log history to MongoDB.
+                </div>
+              ) : (
+                executions.map((ex) => (
+                  <div key={ex.id} className="pt-1.5 flex items-center justify-between text-slate-300 hover:bg-[#1E293B]/40 px-2 py-1 rounded">
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <span className="text-slate-500 text-[10px] whitespace-nowrap">
+                        {ex.createdAt ? new Date(ex.createdAt).toLocaleTimeString() : ""}
+                      </span>
+                      <span className={`px-1.5 py-0.2 rounded border text-[10px] font-semibold ${
+                        ex.exitCode === 0
+                          ? "bg-emerald-950/80 text-emerald-400 border-emerald-700"
+                          : "bg-rose-950/80 text-rose-400 border-rose-700"
+                      }`}>
+                        EXIT {ex.exitCode}
+                      </span>
+                      <span className="text-indigo-300 font-bold truncate">{ex.filePath}</span>
+                      <span className="text-slate-400 truncate">by {ex.userName} (@{ex.username})</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
+                      {ex.testResults?.length || 0} tests • {ex.durationMs || 0}ms
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           ) : (
             <div className="h-full overflow-y-auto p-2 font-mono text-[11px] space-y-1 divide-y divide-[#1E293B] bg-[#0F172A]">
               {filteredEvents.length === 0 ? (

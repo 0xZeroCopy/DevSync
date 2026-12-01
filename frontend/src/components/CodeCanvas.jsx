@@ -22,11 +22,13 @@ export function CodeCanvas({
   selectedSymbol,
   locks = [],
   currentUser,
+  projectRole = "Editor",
   onOpenAcquire,
   onOpenHandover,
   onReleaseLock,
   onUpdateCode,
 }) {
+  const canEdit = projectRole === "Owner" || projectRole === "Editor";
   const [copied, setCopied] = useState(false);
   const [readOnlyWarning, setReadOnlyWarning] = useState(null);
   const [leaseSeconds, setLeaseSeconds] = useState(0);
@@ -413,7 +415,7 @@ export function CodeCanvas({
             <span>{copied ? "Copied" : "Copy Source"}</span>
           </button>
 
-          {selectedSymbol && (
+          {selectedSymbol && canEdit && (
             <>
               {isLockedByMe && (
                 <button
@@ -451,6 +453,12 @@ export function CodeCanvas({
                 </button>
               )}
             </>
+          )}
+
+          {!canEdit && (
+            <span className="editor-language-badge" title="Read-only Viewer access">
+              Viewer (Read-Only)
+            </span>
           )}
         </div>
       </div>
@@ -532,6 +540,7 @@ export function CodeCanvas({
           theme={darkMode ? "devsync-dark" : "devsync-light"}
           onMount={handleEditorDidMount}
           options={{
+            readOnly: !canEdit,
             fontFamily: '"JetBrains Mono", "Fira Code", monospace',
             fontSize: 14,
             lineHeight: 25,

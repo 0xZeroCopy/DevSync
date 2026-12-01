@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 
 import Hero from "./pages/DevSyncHero.jsx";
 
@@ -8,7 +8,7 @@ import { CodeCanvas } from "./components/CodeCanvas";
 
 import {
   HandoverModal,
-  IncomingHandoverBanner
+  IncomingHandoverBanner,
 } from "./components/HandoverModal";
 
 import { BottomDrawer } from "./components/EventAuditDrawer";
@@ -18,727 +18,97 @@ import { ProfilePage } from "./components/ProfilePage";
 import { Dashboard } from "./components/Dashboard";
 
 import { useDevSyncSocket } from "./hooks/useDevSyncSocket";
-
+import { extractSymbolsFromFile } from "./data/mockFiles";
 import {
-  MOCK_PROJECT_FILES,
-  MOCK_DEVELOPERS,
-  INITIAL_PROJECTS,
-  INITIAL_INVITATIONS,
-  DEFAULT_PROJECT_FILES_MAP,
-  getInitialFilesForProject,
-  extractSymbolsFromFile
-} from "./data/mockFiles";
+  WS_BASE_URL,
+  authApi,
+  projectsApi,
+  invitationsApi,
+  filesApi,
+  telemetryApi,
+  getSessionToken,
+  setSessionToken,
+} from "./lib/api";
 
-import { AlertCircle, X } from "lucide-react";
+import { AlertCircle, X, Layers } from "lucide-react";
 
+function inferLanguage(filePath) {
+  const ext = String(filePath || "").split(".").pop().toLowerCase();
+  if (ext === "py") return "python";
+  if (ext === "ts" || ext === "tsx") return "typescript";
+  if (ext === "json") return "json";
+  if (ext === "md") return "markdown";
+  if (ext === "rs") return "rust";
+  if (ext === "go") return "go";
+  return "javascript";
+}
 
 export function App() {
-
-  // ==========================================
-  // 1. AUTHENTICATION & VIEW ROUTING
-  // ==========================================
-
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem("devsync_auth_user");
-
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    return null;
-  });
-
-
-  // Initial page:
-  // Logged-in user -> Dashboard
-  // New visitor -> Landing Page
-
-  const [view, setView] = useState(() => {
-    try {
-      const saved = localStorage.getItem("devsync_auth_user");
-
-      if (saved) {
-        return "dashboard";
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    return "landing";
-  });
-
-
+  const [booting, setBooting] = useState(() => Boolean(getSessionToken()));
+  const [currentUser, setCurrentUser] = useState(null);
+  const [view, setView] = useState("landing");
   const [authMode, setAuthMode] = useState("signup");
 
+  const [projects, setProjects] = useState([]);
+  const [invitations, setInvitations] = useState([]);
+  const [activeProject, setActiveProject] = useState(null);
+  const [projectRole, setProjectRole] = useState("Viewer");
 
-  // ==========================================
-  // 2. PROJECTS & REPOSITORIES
-  // ==========================================
-
-  const [projects, setProjects] = useState(() => {
-    try {
-      const saved = localStorage.getItem("devsync_projects");
-
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    return INITIAL_PROJECTS;
-  });
-
-
-  // ==========================================
-  // 3. INVITATIONS
-  // ==========================================
-
-  const [invitations, setInvitations] = useState(() => {
-    try {
-      const saved = localStorage.getItem("devsync_invitations");
-
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    return INITIAL_INVITATIONS;
-  });
-
-
-  // ==========================================
-  // 4. PROJECT FILES
-  // ==========================================
-
-  const [projectFilesMap, setProjectFilesMap] = useState(() => {
-    try {
-      const saved = localStorage.getItem("devsync_project_files_map");
-
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    return DEFAULT_PROJECT_FILES_MAP;
-  });
-
-
-  const [activeProject, setActiveProject] = useState(() => {
-    return projects[0] || null;
-  });
-
-
-  const currentFiles = activeProject
-    ? projectFilesMap[activeProject.id] ||
-      getInitialFilesForProject(activeProject)
-    : MOCK_PROJECT_FILES;
-
-
-  const [selectedFile, setSelectedFile] = useState(
-    () => currentFiles[0] || null
-  );
-
-
-  const [selectedSymbol, setSelectedSymbol] = useState(
-    () => currentFiles[0]?.symbols?.[0] || null
-  );
-
-
-  // Sync initial files for active project
-
-  useEffect(() => {
-    if (activeProject && !projectFilesMap[activeProject.id]) {
-
-      const initial = getInitialFilesForProject(activeProject);
-
-      const updated = {
-        ...projectFilesMap,
-        [activeProject.id]: initial
-      };
-
-      setProjectFilesMap(updated);
-
-      try {
-        localStorage.setItem(
-          "devsync_project_files_map",
-          JSON.stringify(updated)
-        );
-      } catch {
-        // Ignore storage errors
-      }
-    }
-  }, [activeProject]);
-
-
-  // ==========================================
-  // 5. MODAL STATES
-  // ==========================================
+  const [currentFiles, setCurrentFiles] = useState([]);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [selectedSymbol, setSelectedSymbol] = useState(null);
+  const [intentLogs, setIntentLogs] = useState([]);
+  const [executions, setExecutions] = useState([]);
 
   const [modalOpen, setModalOpen] = useState(false);
-
   const [modalMode, setModalMode] = useState("ACQUIRE");
-
   const [targetLock, setTargetLock] = useState(null);
 
+  const saveTimerRef = useRef(null);
 
-  // ==========================================
-  // 6. USER MANAGEMENT
-  // ==========================================
+  const loadDashboardData = useCallback(async () => {
+    const [projData, invData] = await Promise.all([
+      projectsApi.list(),
+      invitationsApi.list(),
+    ]);
+    setProjects(projData.projects || []);
+    setInvitations(invData.invitations || []);
+    return projData.projects || [];
+  }, []);
 
-  const handleUpdateUser = (updated) => {
-
-    setCurrentUser(updated);
-
-    try {
-      localStorage.setItem(
-        "devsync_auth_user",
-        JSON.stringify(updated)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-
-  // After successful signup/login -> Dashboard
-
-  const handleAuthSuccess = (authenticatedUser) => {
-
-    handleUpdateUser(authenticatedUser);
-
-    setView("dashboard");
-  };
-
-
-  // Logout -> Landing Page
-
-  const handleLogout = () => {
-
-    try {
-      localStorage.removeItem("devsync_auth_user");
-    } catch {
-      // Ignore storage errors
+  // Hydrate authenticated session from MongoDB on mount
+  useEffect(() => {
+    const token = getSessionToken();
+    if (!token) {
+      setBooting(false);
+      return;
     }
 
-    setCurrentUser(null);
-
-    setAuthMode("login");
-
-    setView("landing");
-  };
-
-
-  // ==========================================
-  // 7. CREATE REPOSITORY
-  // ==========================================
-
-  const handleCreateProject = (newRepo) => {
-
-    const updated = [newRepo, ...projects];
-
-    setProjects(updated);
-
-    try {
-      localStorage.setItem(
-        "devsync_projects",
-        JSON.stringify(updated)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-
-
-    // Initialize starter files
-
-    const initialFiles = getInitialFilesForProject(newRepo);
-
-    const updatedMap = {
-      ...projectFilesMap,
-      [newRepo.id]: initialFiles
-    };
-
-    setProjectFilesMap(updatedMap);
-
-    try {
-      localStorage.setItem(
-        "devsync_project_files_map",
-        JSON.stringify(updatedMap)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-
-  // ==========================================
-  // 8. INVITE TEAMMATE
-  // ==========================================
-
-  const handleInviteTeammate = (newInvite) => {
-
-    const updated = [newInvite, ...invitations];
-
-    setInvitations(updated);
-
-    try {
-      localStorage.setItem(
-        "devsync_invitations",
-        JSON.stringify(updated)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-
-  // ==========================================
-  // 9. ACCEPT PROJECT INVITATION
-  // ==========================================
-
-  const handleAcceptInvite = (inv) => {
-
-    // Mark invitation as accepted
-
-    const updatedInvites = invitations.map((i) =>
-      i.id === inv.id
-        ? { ...i, status: "accepted" }
-        : i
-    );
-
-    setInvitations(updatedInvites);
-
-
-    // Add collaborator to project
-
-    let updatedProjects = [...projects];
-
-    const projectIndex = updatedProjects.findIndex(
-      (p) => p.id === inv.projectId
-    );
-
-
-    const isJoinRequest = inv.type === "join_request";
-
-
-    const collaboratorToAdd = isJoinRequest
-      ? {
-          id: inv.fromUserId,
-          name: inv.fromUserName,
-          username: inv.fromUsername,
-          role: "Collaborator",
-          avatarColor: inv.fromUserAvatar || "#8B5CF6"
+    let cancelled = false;
+    (async () => {
+      try {
+        const me = await authApi.getMe();
+        if (cancelled) return;
+        setCurrentUser(me.user);
+        await loadDashboardData();
+        if (!cancelled) setView("dashboard");
+      } catch {
+        setSessionToken(null);
+        if (!cancelled) {
+          setCurrentUser(null);
+          setView("landing");
         }
-      : {
-          id: currentUser.id,
-          name: currentUser.name,
-          username:
-            currentUser.username ||
-            currentUser.name.toLowerCase(),
-          role: inv.role || "Collaborator",
-          avatarColor: currentUser.avatarColor || "#8B5CF6"
-        };
-
-
-    if (projectIndex >= 0) {
-
-      const targetProj = updatedProjects[projectIndex];
-
-      const hasMember = targetProj.collaborators?.some(
-        (c) =>
-          c.username === collaboratorToAdd.username ||
-          (
-            collaboratorToAdd.id &&
-            c.id === collaboratorToAdd.id
-          )
-      );
-
-
-      if (!hasMember) {
-
-        targetProj.collaborators = [
-          ...(targetProj.collaborators || []),
-          collaboratorToAdd
-        ];
-
-        updatedProjects[projectIndex] = {
-          ...targetProj
-        };
+      } finally {
+        if (!cancelled) setBooting(false);
       }
+    })();
 
-    } else if (!isJoinRequest) {
-
-      // Create shared project entry if it doesn't exist
-
-      updatedProjects.unshift({
-
-        id: inv.projectId,
-
-        name: inv.projectName,
-
-        slug: inv.projectName
-          .toLowerCase()
-          .replace(/[^a-z0-9-_]/g, "-"),
-
-        description:
-          inv.projectDescription ||
-          "Shared collaborative project",
-
-        language: "Python / Node.js",
-
-        visibility: "private",
-
-        defaultBranch: "main",
-
-        ownerId: inv.fromUserId,
-
-        ownerName: inv.fromUserName,
-
-        ownerUsername: inv.fromUsername,
-
-        collaborators: [
-          {
-            id: inv.fromUserId,
-            name: inv.fromUserName,
-            username: inv.fromUsername,
-            role: "Owner",
-            avatarColor: "#6366F1"
-          },
-
-          // Fixed: use collaboratorToAdd
-          collaboratorToAdd
-        ],
-
-        updatedAt: "Just now",
-
-        stars: 3
-
-      });
-    }
-
-
-    setProjects(updatedProjects);
-
-
-    try {
-
-      localStorage.setItem(
-        "devsync_invitations",
-        JSON.stringify(updatedInvites)
-      );
-
-      localStorage.setItem(
-        "devsync_projects",
-        JSON.stringify(updatedProjects)
-      );
-
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-
-  // ==========================================
-  // 10. DECLINE INVITATION
-  // ==========================================
-
-  const handleDeclineInvite = (invId) => {
-
-    const updatedInvites = invitations.map((i) =>
-      i.id === invId
-        ? { ...i, status: "declined" }
-        : i
-    );
-
-    setInvitations(updatedInvites);
-
-    try {
-      localStorage.setItem(
-        "devsync_invitations",
-        JSON.stringify(updatedInvites)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-
-  // ==========================================
-  // 11. OPEN PROJECT WORKSPACE
-  // ==========================================
-
-  const handleOpenWorkspace = (project) => {
-
-    setActiveProject(project);
-
-    const files =
-      projectFilesMap[project.id] ||
-      getInitialFilesForProject(project);
-
-    setSelectedFile(files[0] || null);
-
-    setSelectedSymbol(files[0]?.symbols?.[0] || null);
-
-    setView("workspace");
-  };
-
-
-  // ==========================================
-  // 12. CREATE NEW FILE
-  // ==========================================
-
-  const handleCreateFile = (filePath) => {
-
-    if (!activeProject) return;
-
-    const ext = filePath
-      .split(".")
-      .pop()
-      .toLowerCase();
-
-
-    let language = "javascript";
-
-
-    if (ext === "py") language = "python";
-    else if (ext === "ts" || ext === "tsx") language = "typescript";
-    else if (ext === "json") language = "json";
-    else if (ext === "md") language = "markdown";
-    else if (ext === "rs") language = "rust";
-    else if (ext === "go") language = "go";
-
-
-    let initialCode = "";
-
-
-    if (language === "python") {
-
-      initialCode =
-        `def main():\n` +
-        `    print("Running ${filePath}")\n\n` +
-        `if __name__ == "__main__":\n` +
-        `    main()\n`;
-
-    } else if (
-      language === "typescript" ||
-      language === "javascript"
-    ) {
-
-      initialCode =
-        `export function main() {\n` +
-        `  console.log("Running ${filePath}");\n` +
-        `}\n`;
-
-    } else if (language === "markdown") {
-
-      const fileName = filePath.split("/").pop();
-
-      initialCode =
-        `# ${fileName}\n\n` +
-        `Project documentation\n`;
-
-    } else if (language === "json") {
-
-      initialCode =
-        `{\n` +
-        `  "name": "${filePath}"\n` +
-        `}\n`;
-
-    } else {
-
-      initialCode = `// ${filePath}\n`;
-    }
-
-
-    const symbols = extractSymbolsFromFile(
-      filePath,
-      initialCode,
-      language
-    );
-
-
-    const newFileObj = {
-      filePath,
-      language,
-      code: initialCode,
-      symbols
+    return () => {
+      cancelled = true;
     };
+  }, [loadDashboardData]);
 
-
-    const existingFiles =
-      projectFilesMap[activeProject.id] ||
-      getInitialFilesForProject(activeProject);
-
-
-    const updated = [
-      newFileObj,
-      ...existingFiles.filter(
-        (f) => f.filePath !== filePath
-      )
-    ];
-
-
-    const updatedMap = {
-      ...projectFilesMap,
-      [activeProject.id]: updated
-    };
-
-
-    setProjectFilesMap(updatedMap);
-
-    try {
-      localStorage.setItem(
-        "devsync_project_files_map",
-        JSON.stringify(updatedMap)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-
-
-    setSelectedFile(newFileObj);
-
-    setSelectedSymbol(symbols[0] || null);
-  };
-
-
-  // ==========================================
-  // 13. CREATE NEW FOLDER
-  // ==========================================
-
-  const handleCreateFolder = (folderName) => {
-
-    if (!activeProject) return;
-
-    const placeholderPath = `${folderName}/README.md`;
-
-    handleCreateFile(placeholderPath);
-  };
-
-
-  // ==========================================
-  // 14. DELETE FILE
-  // ==========================================
-
-  const handleDeleteFile = (filePath) => {
-
-    if (!activeProject) return;
-
-
-    const existingFiles =
-      projectFilesMap[activeProject.id] ||
-      getInitialFilesForProject(activeProject);
-
-
-    const updated = existingFiles.filter(
-      (f) => f.filePath !== filePath
-    );
-
-
-    const updatedMap = {
-      ...projectFilesMap,
-      [activeProject.id]: updated
-    };
-
-
-    setProjectFilesMap(updatedMap);
-
-    try {
-      localStorage.setItem(
-        "devsync_project_files_map",
-        JSON.stringify(updatedMap)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-
-
-    if (selectedFile?.filePath === filePath) {
-
-      setSelectedFile(updated[0] || null);
-
-      setSelectedSymbol(
-        updated[0]?.symbols?.[0] || null
-      );
-    }
-  };
-
-
-  // ==========================================
-  // 15. UPDATE FILE CODE
-  // ==========================================
-
-  const handleUpdateFileCode = (filePath, newCode) => {
-
-    if (!activeProject || !filePath) return;
-
-
-    const existingFiles =
-      projectFilesMap[activeProject.id] ||
-      getInitialFilesForProject(activeProject);
-
-
-    const updated = existingFiles.map((f) => {
-
-      if (f.filePath === filePath) {
-
-        const symbols = extractSymbolsFromFile(
-          filePath,
-          newCode,
-          f.language
-        );
-
-        return {
-          ...f,
-          code: newCode,
-          symbols
-        };
-      }
-
-      return f;
-    });
-
-
-    const updatedMap = {
-      ...projectFilesMap,
-      [activeProject.id]: updated
-    };
-
-
-    setProjectFilesMap(updatedMap);
-
-    try {
-      localStorage.setItem(
-        "devsync_project_files_map",
-        JSON.stringify(updatedMap)
-      );
-    } catch {
-      // Ignore storage errors
-    }
-
-
-    if (selectedFile?.filePath === filePath) {
-
-      setSelectedFile((prev) => ({
-        ...prev,
-        code: newCode
-      }));
-    }
-  };
-
-
-  // ==========================================
-  // 16. WEBSOCKET CONNECTION
-  // ==========================================
-
+  // WebSocket Connection
   const {
     isConnected,
     locks,
@@ -750,99 +120,255 @@ export function App() {
     releaseLock,
     requestHandover,
     respondHandover,
-    refreshState
-  } = useDevSyncSocket(
-    "ws://localhost:8080",
-    currentUser
-  );
+    refreshState,
+  } = useDevSyncSocket(WS_BASE_URL, currentUser, activeProject);
 
+  // User Management
+  const handleUpdateUser = async (updatedFields) => {
+    const res = await authApi.updateMe(updatedFields);
+    setCurrentUser(res.user);
+    await loadDashboardData();
+    return res.user;
+  };
 
-  // ==========================================
-  // 17. LOCK MANAGEMENT
-  // ==========================================
+  const handleAuthSuccess = async (authenticatedUser, token) => {
+    if (token) setSessionToken(token);
+    setCurrentUser(authenticatedUser);
+    try {
+      await loadDashboardData();
+    } catch (err) {
+      console.error("Failed to load initial dashboard data:", err);
+    }
+    setView("dashboard");
+  };
+
+  const handleLogout = async () => {
+    try {
+      if (getSessionToken()) {
+        await authApi.logout();
+      }
+    } catch {
+      // ignore network error on logout
+    }
+    setSessionToken(null);
+    setCurrentUser(null);
+    setProjects([]);
+    setInvitations([]);
+    setActiveProject(null);
+    setCurrentFiles([]);
+    setSelectedFile(null);
+    setSelectedSymbol(null);
+    setIntentLogs([]);
+    setExecutions([]);
+    setAuthMode("login");
+    setView("landing");
+  };
+
+  // Repositories & Invitations
+  const handleCreateProject = async (payload) => {
+    const res = await projectsApi.create(payload);
+    setProjects((prev) => [res.project, ...prev]);
+    return res.project;
+  };
+
+  const handleInviteTeammate = async (projectId, payload) => {
+    const res = await projectsApi.invite(projectId, payload);
+    setInvitations((prev) => [res.invitation, ...prev]);
+    return res.invitation;
+  };
+
+  const handleRequestJoin = async (project) => {
+    const res = await projectsApi.requestJoin(project.id, { role: "Editor" });
+    setInvitations((prev) => [res.invitation, ...prev]);
+    return res.invitation;
+  };
+
+  const handleUpdateMemberRole = async (projectId, memberId, payload) => {
+    const res = await projectsApi.updateMemberRole(projectId, memberId, payload);
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? res.project : p)));
+    return res.project;
+  };
+
+  const handleAcceptInvite = async (inv) => {
+    const res = await invitationsApi.respond(inv.id, "accept");
+    setInvitations((prev) =>
+      prev.map((i) => (i.id === inv.id ? res.invitation : i))
+    );
+    await loadDashboardData();
+  };
+
+  const handleDeclineInvite = async (invId) => {
+    const res = await invitationsApi.respond(invId, "decline");
+    setInvitations((prev) =>
+      prev.map((i) => (i.id === invId ? res.invitation : i))
+    );
+  };
+
+  // Workspace & Files
+  const handleOpenWorkspace = async (project) => {
+    setActiveProject(project);
+    const effectiveRole =
+      project.currentUserRole ||
+      (project.ownerId === currentUser?.id ? "Owner" : "Viewer");
+    setProjectRole(effectiveRole);
+    setView("workspace");
+
+    try {
+      const [filesRes, logsRes, execRes] = await Promise.all([
+        filesApi.list(project.id),
+        telemetryApi.listIntentLogs(project.id),
+        telemetryApi.listExecutions(project.id),
+      ]);
+      const loadedFiles = filesRes.files || [];
+      setProjectRole(filesRes.role || effectiveRole);
+      setCurrentFiles(loadedFiles);
+      setSelectedFile(loadedFiles[0] || null);
+      setSelectedSymbol(loadedFiles[0]?.symbols?.[0] || null);
+      setIntentLogs(logsRes.logs || []);
+      setExecutions(execRes.executions || []);
+    } catch (err) {
+      setLastError({
+        type: "API_ERROR",
+        message: err.message || "Failed to load repository workspace.",
+      });
+    }
+  };
+
+  const handleCreateFile = async (filePath) => {
+    if (!activeProject) return;
+    try {
+      const res = await filesApi.create(activeProject.id, { filePath });
+      const newFile = res.file;
+      setCurrentFiles((prev) => [
+        newFile,
+        ...prev.filter((f) => f.filePath !== newFile.filePath),
+      ]);
+      setSelectedFile(newFile);
+      setSelectedSymbol(newFile.symbols?.[0] || null);
+    } catch (err) {
+      setLastError({ type: "RBAC_OR_FILE_ERROR", message: err.message });
+    }
+  };
+
+  const handleCreateFolder = async (folderName) => {
+    if (!activeProject) return;
+    await handleCreateFile(`${folderName}/README.md`);
+  };
+
+  const handleDeleteFile = async (filePath) => {
+    if (!activeProject) return;
+    try {
+      await filesApi.deleteByPath(activeProject.id, filePath);
+      setCurrentFiles((prev) => {
+        const updated = prev.filter((f) => f.filePath !== filePath);
+        if (selectedFile?.filePath === filePath) {
+          setSelectedFile(updated[0] || null);
+          setSelectedSymbol(updated[0]?.symbols?.[0] || null);
+        }
+        return updated;
+      });
+    } catch (err) {
+      setLastError({ type: "RBAC_OR_FILE_ERROR", message: err.message });
+    }
+  };
+
+  const handleUpdateFileCode = (filePath, newCode) => {
+    if (!activeProject || !filePath) return;
+    if (projectRole !== "Owner" && projectRole !== "Editor") return;
+
+    const targetFile = currentFiles.find((f) => f.filePath === filePath);
+    const language = targetFile?.language || inferLanguage(filePath);
+    const symbols = extractSymbolsFromFile(filePath, newCode, language);
+
+    setCurrentFiles((prev) =>
+      prev.map((f) =>
+        f.filePath === filePath ? { ...f, code: newCode, symbols } : f
+      )
+    );
+    if (selectedFile?.filePath === filePath) {
+      setSelectedFile((prev) => ({ ...prev, code: newCode, symbols }));
+    }
+
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    const projectId = activeProject.id;
+    saveTimerRef.current = setTimeout(() => {
+      filesApi
+        .updateByPath(projectId, {
+          filePath,
+          language,
+          code: newCode,
+          symbols,
+        })
+        .catch((err) => {
+          setLastError({ type: "SAVE_ERROR", message: err.message });
+        });
+    }, 450);
+  };
+
+  const handleRecordExecution = async (execPayload) => {
+    if (!activeProject) return;
+    try {
+      const res = await telemetryApi.recordExecution(activeProject.id, execPayload);
+      setExecutions((prev) => [res.execution, ...prev]);
+    } catch (err) {
+      setLastError({ type: "EXECUTION_LOG_ERROR", message: err.message });
+    }
+  };
 
   const handleOpenAcquire = (file, symbol) => {
-
     setSelectedFile(file);
-
     setSelectedSymbol(symbol);
-
     setModalMode("ACQUIRE");
-
     setModalOpen(true);
   };
-
 
   const handleOpenHandover = (symbol, activeLock) => {
-
     setSelectedSymbol(symbol);
-
     setTargetLock(activeLock);
-
     setModalMode("REQUEST_HANDOVER");
-
     setModalOpen(true);
   };
 
-
-  // ==========================================
-  // 18. SYMBOL NAVIGATION
-  // ==========================================
-
   const handleNavigateToSymbol = (symbolPath) => {
-
     for (const f of currentFiles) {
-
-      const found = f.symbols?.find(
-        (s) => s.symbolPath === symbolPath
-      );
-
+      const found = f.symbols?.find((s) => s.symbolPath === symbolPath);
       if (found) {
-
         setSelectedFile(f);
-
         setSelectedSymbol(found);
-
         break;
       }
     }
   };
 
+  if (booting) {
+    return (
+      <div className="min-h-screen w-screen bg-[#0F172A] text-slate-200 flex flex-col items-center justify-center space-y-3">
+        <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center animate-pulse">
+          <Layers className="h-5 w-5 text-white" />
+        </div>
+        <p className="text-xs text-slate-400 font-mono">Restoring DevSync session...</p>
+      </div>
+    );
+  }
 
-  // ==========================================
-  // 19. LANDING PAGE
-  // ==========================================
-
-  // IMPORTANT:
-  // This condition must come AFTER all hooks and handlers.
-  // New visitors see Hero first.
-
+  // Landing Page
   if (!currentUser && view === "landing") {
-
     return (
       <Hero
-
         onGetStarted={() => {
           setAuthMode("signup");
           setView("auth");
         }}
-
         onSignIn={() => {
           setAuthMode("login");
           setView("auth");
         }}
-
       />
     );
   }
 
-
-  // ==========================================
-  // 20. AUTHENTICATION PAGE
-  // ==========================================
-
+  // Authentication Page
   if (!currentUser || view === "auth") {
-
     return (
       <AuthPage
         initialMode={authMode}
@@ -852,13 +378,8 @@ export function App() {
     );
   }
 
-
-  // ==========================================
-  // 21. DASHBOARD
-  // ==========================================
-
+  // Dashboard
   if (view === "dashboard") {
-
     return (
       <>
         <IncomingHandoverBanner
@@ -875,6 +396,8 @@ export function App() {
           projects={projects}
           onCreateProject={handleCreateProject}
           onInviteTeammate={handleInviteTeammate}
+          onRequestJoin={handleRequestJoin}
+          onUpdateMemberRole={handleUpdateMemberRole}
           invitations={invitations}
           onAcceptInvite={handleAcceptInvite}
           onDeclineInvite={handleDeclineInvite}
@@ -887,13 +410,8 @@ export function App() {
     );
   }
 
-
-  // ==========================================
-  // 22. PROFILE PAGE
-  // ==========================================
-
+  // Profile Page
   if (view === "profile") {
-
     return (
       <>
         <IncomingHandoverBanner
@@ -908,7 +426,7 @@ export function App() {
         <ProfilePage
           currentUser={currentUser}
           onUpdateUser={handleUpdateUser}
-          onBackToWorkspace={() => setView("workspace")}
+          onBackToWorkspace={activeProject ? () => setView("workspace") : null}
           onNavigateDashboard={() => setView("dashboard")}
           onLogout={handleLogout}
           locks={locks}
@@ -919,17 +437,9 @@ export function App() {
     );
   }
 
-
-  // ==========================================
-  // 23. MAIN DEVSYNC WORKSPACE
-  // ==========================================
-
+  // Main DevSync Workspace
   return (
-
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#0F172A] text-slate-100 font-sans">
-
-      {/* GLOBAL HEADER */}
-
       <Header
         isConnected={isConnected}
         currentUser={currentUser}
@@ -937,7 +447,10 @@ export function App() {
         locks={locks}
         onRefresh={refreshState}
         onNavigateProfile={() => setView("profile")}
-        onNavigateDashboard={() => setView("dashboard")}
+        onNavigateDashboard={async () => {
+          await loadDashboardData().catch(() => {});
+          setView("dashboard");
+        }}
         activeProject={activeProject}
         onNavigateAuth={(mode) => {
           setAuthMode(mode);
@@ -947,68 +460,31 @@ export function App() {
         currentView={view}
       />
 
-
-      {/* INCOMING HANDOVER NOTIFICATION */}
-
       <IncomingHandoverBanner
         alert={handoverAlert}
-
         onAccept={(requestId, symbolPath, note) => {
-          respondHandover(
-            requestId,
-            symbolPath,
-            true,
-            note
-          );
+          respondHandover(requestId, symbolPath, true, note);
         }}
-
         onDecline={(requestId, symbolPath) => {
-          respondHandover(
-            requestId,
-            symbolPath,
-            false
-          );
+          respondHandover(requestId, symbolPath, false);
         }}
       />
 
-
-      {/* COLLISION / ERROR TOAST */}
-
       {lastError && (
-
         <div className="bg-rose-950/90 border-b border-rose-500 px-4 py-2 flex items-center justify-between text-xs text-rose-200 animate-in slide-in-from-top-1">
-
           <div className="flex items-center space-x-2">
-
             <AlertCircle className="h-4 w-4 text-rose-400" />
-
-            <span className="font-semibold">
-              {lastError.type}:
-            </span>
-
+            <span className="font-semibold">{lastError.type}:</span>
             <span>
-
               {lastError.reason === "ALREADY_LOCKED"
-
                 ? `Conflict: Symbol is already locked by ${
-                    lastError.holder?.ownerName ||
-                    "another developer"
+                    lastError.holder?.ownerName || "another developer"
                   }`
-
                 : lastError.reason === "ALREADY_HOLDING_LOCK"
-
-                ? "Policy: You already hold a lock on another symbol. Release it first or wait for expiration."
-
-                : lastError.message ||
-                  lastError.reason ||
-                  "Operation failed"
-
-              }
-
+                  ? "Policy: You already hold a lock on another symbol. Release it first or wait for expiration."
+                  : lastError.message || lastError.reason || "Operation failed"}
             </span>
-
           </div>
-
 
           <button
             onClick={() => setLastError(null)}
@@ -1016,12 +492,8 @@ export function App() {
           >
             <X className="h-3.5 w-3.5" />
           </button>
-
         </div>
       )}
-
-
-      {/* CALL GRAPH ALERT */}
 
       <CallGraphAlert
         selectedSymbol={selectedSymbol}
@@ -1032,70 +504,53 @@ export function App() {
         onNavigateToSymbol={handleNavigateToSymbol}
       />
 
-
-      {/* MAIN WORKSPACE GRID */}
-
       <div className="flex-1 flex overflow-hidden">
-
-        {/* LEFT: SYMBOL TREE */}
-
         <SymbolTree
           files={currentFiles}
           activeProject={activeProject}
           locks={locks}
           selectedFile={selectedFile}
           selectedSymbol={selectedSymbol}
-
           onSelectFile={(f) => {
             setSelectedFile(f);
             setSelectedSymbol(f.symbols?.[0] || null);
           }}
-
           onSelectSymbol={(f, s) => {
             setSelectedFile(f);
             setSelectedSymbol(s);
           }}
-
           onCreateFile={handleCreateFile}
           onCreateFolder={handleCreateFolder}
           onDeleteFile={handleDeleteFile}
           currentUser={currentUser}
+          projectRole={projectRole}
         />
-
-
-        {/* CENTER: MONACO EDITOR */}
 
         <CodeCanvas
           file={selectedFile}
           selectedSymbol={selectedSymbol}
           locks={locks}
           currentUser={currentUser}
+          projectRole={projectRole}
           onOpenAcquire={handleOpenAcquire}
           onOpenHandover={handleOpenHandover}
           onReleaseLock={releaseLock}
-
           onUpdateCode={(newCode) =>
-            handleUpdateFileCode(
-              selectedFile?.filePath,
-              newCode
-            )
+            handleUpdateFileCode(selectedFile?.filePath, newCode)
           }
         />
-
       </div>
-
-
-      {/* BOTTOM DRAWER / TERMINAL */}
 
       <BottomDrawer
         events={events}
+        intentLogs={intentLogs}
+        executions={executions}
         activeFile={selectedFile}
         activeProject={activeProject}
         files={currentFiles}
+        projectRole={projectRole}
+        onRecordExecution={handleRecordExecution}
       />
-
-
-      {/* HANDOVER MODAL */}
 
       <HandoverModal
         isOpen={modalOpen}
@@ -1104,17 +559,12 @@ export function App() {
         symbol={selectedSymbol}
         activeLock={targetLock}
         currentUser={currentUser}
-
         onClose={() => setModalOpen(false)}
-
         onAcquire={acquireLock}
-
         onRequestHandover={requestHandover}
       />
-
     </div>
   );
 }
-
 
 export default App;

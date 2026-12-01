@@ -32,6 +32,8 @@ export function Dashboard({
   projects = [],
   onCreateProject,
   onInviteTeammate,
+  onRequestJoin,
+  onUpdateMemberRole,
   invitations = [],
   onAcceptInvite,
   onDeclineInvite,
@@ -43,27 +45,31 @@ export function Dashboard({
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("all");
   const [isDarkMode, setIsDarkMode] = useState(
-  () => document.documentElement.dataset.theme === "dark"
-);
+    () => document.documentElement.dataset.theme === "dark"
+  );
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [selectedProjectForInvite, setSelectedProjectForInvite] =
     useState(null);
+  const [manageTeamProject, setManageTeamProject] = useState(null);
 
   const [repoName, setRepoName] = useState("");
   const [repoDesc, setRepoDesc] = useState("");
   const [repoLanguage, setRepoLanguage] = useState("Python / Node.js");
   const [repoVisibility, setRepoVisibility] = useState("private");
   const [createError, setCreateError] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
   const [inviteTargetUser, setInviteTargetUser] = useState("");
-  const [inviteRole, setInviteRole] = useState("Collaborator");
+  const [inviteRole, setInviteRole] = useState("Editor");
   const [inviteNote, setInviteNote] = useState("");
   const [inviteSuccess, setInviteSuccess] = useState(false);
   const [inviteError, setInviteError] = useState("");
+  const [isInviting, setIsInviting] = useState(false);
 
   const [joinRequestToast, setJoinRequestToast] = useState("");
+  const [actionError, setActionError] = useState("");
 
  useEffect(() => {
   document.documentElement.dataset.theme = isDarkMode
@@ -86,6 +92,7 @@ export function Dashboard({
     const toEmail = (inv.toEmail || "").toLowerCase();
 
     return (
+      (inv.toUserId && inv.toUserId === userId) ||
       (toUser && toUser === curUser) ||
       (toEmail && toEmail === curEmail)
     );
@@ -134,7 +141,7 @@ export function Dashboard({
       project.ownerUsername === username
   );
 
-  const handleCreateSubmit = (event) => {
+  const handleCreateSubmit = async (event) => {
     event.preventDefault();
     setCreateError("");
 
@@ -143,55 +150,39 @@ export function Dashboard({
       return;
     }
 
-    const cleanSlug = repoName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]/g, "-");
+    setIsCreating(true);
+    try {
+      await onCreateProject?.({
+        name: repoName.trim(),
+        description: repoDesc.trim() || "No description provided.",
+        language: repoLanguage,
+        visibility: repoVisibility,
+        defaultBranch: "main",
+      });
 
-    const newRepo = {
-      id: "repo_" + Date.now().toString(36),
-      name: repoName.trim(),
-      slug: cleanSlug,
-      description: repoDesc.trim() || "No description provided.",
-      language: repoLanguage,
-      visibility: repoVisibility,
-      defaultBranch: "main",
-      ownerId: userId,
-      ownerName: userName,
-      ownerUsername: username || userName.toLowerCase(),
-      collaborators: [
-        {
-          id: userId,
-          name: userName,
-          username: username || userName.toLowerCase(),
-          role: "Owner",
-          avatarColor: currentUser?.avatarColor || "#B98B6E",
-        },
-      ],
-      updatedAt: "Just now",
-      stars: 1,
-    };
-
-    onCreateProject?.(newRepo);
-
-    setShowCreateModal(false);
-    setRepoName("");
-    setRepoDesc("");
-    setRepoLanguage("Python / Node.js");
-    setRepoVisibility("private");
+      setShowCreateModal(false);
+      setRepoName("");
+      setRepoDesc("");
+      setRepoLanguage("Python / Node.js");
+      setRepoVisibility("private");
+    } catch (err) {
+      setCreateError(err.message || "Failed to create repository.");
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const handleOpenInvite = (project) => {
     setSelectedProjectForInvite(project);
     setInviteTargetUser("");
-    setInviteRole("Collaborator");
+    setInviteRole("Editor");
     setInviteNote("");
     setInviteError("");
     setInviteSuccess(false);
     setShowInviteModal(true);
   };
 
-  const handleSendInviteSubmit = (event) => {
+  const handleSendInviteSubmit = async (event) => {
     event.preventDefault();
     setInviteError("");
 
@@ -205,64 +196,37 @@ export function Dashboard({
       return;
     }
 
-    const cleanTarget = inviteTargetUser
-      .trim()
-      .toLowerCase()
-      .replace(/^@/, "");
+    setIsInviting(true);
+    try {
+      await onInviteTeammate?.(selectedProjectForInvite.id, {
+        target: inviteTargetUser.trim(),
+        role: inviteRole,
+        note: inviteNote.trim(),
+      });
+      setInviteSuccess(true);
 
-    const newInvite = {
-      id: "inv_" + Date.now().toString(36),
-      type: "invite",
-      projectId: selectedProjectForInvite.id,
-      projectName: selectedProjectForInvite.name,
-      projectDescription: selectedProjectForInvite.description,
-      fromUserId: userId,
-      fromUserName: userName,
-      fromUsername: username || userName.toLowerCase(),
-      toUsername: cleanTarget,
-      toEmail: cleanTarget.includes("@")
-        ? cleanTarget
-        : `${cleanTarget}@devsync.io`,
-      role: inviteRole,
-      note: inviteNote.trim(),
-      status: "pending",
-      createdAt: "Just now",
-    };
-
-    onInviteTeammate?.(newInvite);
-    setInviteSuccess(true);
-
-    setTimeout(() => {
-      setShowInviteModal(false);
-      setInviteSuccess(false);
-    }, 1200);
+      setTimeout(() => {
+        setShowInviteModal(false);
+        setInviteSuccess(false);
+      }, 1200);
+    } catch (err) {
+      setInviteError(err.message || "Failed to send invitation.");
+    } finally {
+      setIsInviting(false);
+    }
   };
 
-  const handleRequestToJoin = (project) => {
-    const newRequest = {
-      id: "req_" + Date.now().toString(36),
-      type: "join_request",
-      projectId: project.id,
-      projectName: project.name,
-      projectDescription: project.description,
-      fromUserId: userId,
-      fromUserName: userName,
-      fromUsername: username,
-      fromUserAvatar: currentUser?.avatarColor || "#B98B6E",
-      toUserId: project.ownerId,
-      toUsername: project.ownerUsername,
-      role: "Collaborator",
-      status: "pending",
-      createdAt: "Just now",
-    };
-
-    onInviteTeammate?.(newRequest);
-
-    setJoinRequestToast(
-      `Join request sent to @${project.ownerUsername} for "${project.name}"!`
-    );
-
-    setTimeout(() => setJoinRequestToast(""), 4000);
+  const handleRequestToJoin = async (project) => {
+    setActionError("");
+    try {
+      await onRequestJoin?.(project);
+      setJoinRequestToast(
+        `Join request sent to @${project.ownerUsername} for "${project.name}"!`
+      );
+      setTimeout(() => setJoinRequestToast(""), 4000);
+    } catch (err) {
+      setActionError(err.message || "Failed to send join request.");
+    }
   };
 
   const closeCreateModal = () => {
@@ -373,7 +337,7 @@ export function Dashboard({
       </header>
 
       <main className="dashboard-main">
-        {/* SUCCESS TOAST */}
+        {/* SUCCESS & ERROR TOASTS */}
         {joinRequestToast && (
           <div className="dashboard-toast">
             <div>
@@ -385,6 +349,21 @@ export function Dashboard({
               type="button"
               onClick={() => setJoinRequestToast("")}
               aria-label="Dismiss notification"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
+        {actionError && (
+          <div className="dashboard-toast" style={{ borderColor: "#ef4444" }}>
+            <div>
+              <AlertCircle size={18} />
+              <span>{actionError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActionError("")}
+              aria-label="Dismiss error"
             >
               <X size={16} />
             </button>
@@ -819,7 +798,7 @@ export function Dashboard({
 
                   <span>
                     <Clock size={13} />
-                    {project.updatedAt || "Active"}
+                    {project.updatedAt ? new Date(project.updatedAt).toLocaleDateString() : "Active"}
                   </span>
                 </div>
 
@@ -839,7 +818,7 @@ export function Dashboard({
                                 "#B98B6E",
                             }}
                             title={`${collaborator.name || "Developer"} - ${
-                              collaborator.role || "Member"
+                              collaborator.role || "Editor"
                             }`}
                           >
                             {collaborator.name?.[0] || "U"}
@@ -855,15 +834,28 @@ export function Dashboard({
                     )}
                   </div>
 
-                  {(isOwner || isCollaborator) && (
-                    <button
-                      type="button"
-                      className="dashboard-text-action"
-                      onClick={() => handleOpenInvite(project)}
-                    >
-                      <UserPlus size={14} />
-                      Invite
-                    </button>
+                  {isOwner ? (
+                    <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+                      <button
+                        type="button"
+                        className="dashboard-text-action"
+                        onClick={() => setManageTeamProject(project)}
+                      >
+                        Roles
+                      </button>
+                      <button
+                        type="button"
+                        className="dashboard-text-action"
+                        onClick={() => handleOpenInvite(project)}
+                      >
+                        <UserPlus size={14} />
+                        Invite
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="extra-collaborators">
+                      {project.currentUserRole || (isCollaborator ? "Editor" : "Viewer")}
+                    </span>
                   )}
                 </div>
 
@@ -1191,11 +1183,10 @@ export function Dashboard({
                       setInviteRole(event.target.value)
                     }
                   >
-                    <option value="Collaborator">
-                      Collaborator
+                    <option value="Editor">
+                      Editor (Edit Files, Locks &amp; Run)
                     </option>
-                    <option value="Reviewer">Reviewer</option>
-                    <option value="Admin">Admin</option>
+                    <option value="Viewer">Viewer (Read-Only)</option>
                   </select>
                 </label>
 
@@ -1230,6 +1221,79 @@ export function Dashboard({
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+      {/* MANAGE ACCESS ROLES MODAL (OWNER ONLY) */}
+      {manageTeamProject && (
+        <div
+          className="dashboard-modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setManageTeamProject(null);
+            }
+          }}
+        >
+          <div className="dashboard-modal" role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <div className="modal-heading-icon">
+                <Users size={19} />
+              </div>
+              <div>
+                <h2>Manage Access Roles</h2>
+                <p>{manageTeamProject.name}</p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => setManageTeamProject(null)}
+                aria-label="Close modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px", maxHeight: "260px", overflowY: "auto" }}>
+              {(projects.find((p) => p.id === manageTeamProject.id)?.collaborators || manageTeamProject.collaborators || []).map((member) => {
+                const isProjOwner = member.role === "Owner" || member.id === manageTeamProject.ownerId;
+                return (
+                  <div
+                    key={member.id || member.username}
+                    style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 12px", borderRadius: "10px", border: "1px solid rgba(148,163,184,0.2)" }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: "13px" }}>{member.name}</div>
+                      <div style={{ fontSize: "11px", opacity: 0.7 }}>@{member.username}</div>
+                    </div>
+                    {isProjOwner ? (
+                      <span style={{ fontSize: "11px", fontWeight: 600 }}>Owner</span>
+                    ) : (
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                        <select
+                          value={member.role}
+                          onChange={async (e) => {
+                            await onUpdateMemberRole?.(manageTeamProject.id, member.id, { role: e.target.value });
+                          }}
+                          style={{ padding: "4px 8px", borderRadius: "6px", fontSize: "12px" }}
+                        >
+                          <option value="Editor">Editor</option>
+                          <option value="Viewer">Viewer</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="modal-cancel"
+                          onClick={async () => {
+                            await onUpdateMemberRole?.(manageTeamProject.id, member.id, { action: "remove" });
+                          }}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

@@ -78,6 +78,8 @@ const handleThemeToggle = () => {
 
   const [copied, setCopied] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const myLock = locks.find((lock) => lock.ownerId === user.id);
 
@@ -91,24 +93,29 @@ const handleThemeToggle = () => {
     }
   };
 
-  const handleSave = (event) => {
+  const handleSave = async (event) => {
     event.preventDefault();
-
-    const updatedUser = {
-      ...user,
-      name: name.trim() || user.name,
-      username: username
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9_]/g, ""),
-      email: email.trim(),
-      role: role.trim() || "Developer",
-      avatarColor,
-    };
-
-    onUpdateUser?.(updatedUser);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+    setSaveError("");
+    setSaveSuccess(false);
+    setIsSaving(true);
+    try {
+      await onUpdateUser?.({
+        name: name.trim() || user.name,
+        username: username
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, ""),
+        email: email.trim(),
+        role: role.trim() || "Developer",
+        avatarColor,
+      });
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2500);
+    } catch (err) {
+      setSaveError(err.message || "Failed to update profile.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const initials = (name || "U")
@@ -209,11 +216,16 @@ const handleThemeToggle = () => {
           </div>
         </section>
 
-        {/* Save confirmation */}
+        {/* Save confirmation & error */}
         {saveSuccess && (
           <div className="profile-toast">
             <CheckCircle2 size={18} />
-            <span>Your profile changes have been saved.</span>
+            <span>Your profile changes have been saved to MongoDB.</span>
+          </div>
+        )}
+        {saveError && (
+          <div className="profile-toast" style={{ borderColor: "#ef4444", color: "#fecaca" }}>
+            <span>{saveError}</span>
           </div>
         )}
 
@@ -455,9 +467,9 @@ const handleThemeToggle = () => {
                   Your profile settings are managed by your account.
                 </div>
 
-                <button type="submit" className="profile-save-button">
+                <button type="submit" disabled={isSaving} className="profile-save-button">
                   <Save size={16} />
-                  <span>Save changes</span>
+                  <span>{isSaving ? "Saving..." : "Save changes"}</span>
                   <ArrowUpRight size={15} />
                 </button>
               </div>

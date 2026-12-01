@@ -19,7 +19,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import { MOCK_DEVELOPERS } from "../data/mockFiles";
+import { authApi, setSessionToken } from "../lib/api";
 
 const AVATAR_PALETTE = [
   { name: "Purple", hex: "#8B5CF6" },
@@ -81,51 +81,10 @@ export function AuthPage({
   }, [initialMode]);
 
   // --------------------------------------------------
-  // LOCAL USER STORAGE
+  // USERNAME VALIDATION (BACKEND API)
   // --------------------------------------------------
 
-  const getRegisteredUsers = () => {
-    try {
-      const saved = localStorage.getItem("devsync_registered_users");
-
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch (err) {
-      console.error("Could not read registered users:", err);
-    }
-
-    return MOCK_DEVELOPERS || [];
-  };
-
-  const saveRegisteredUser = (user) => {
-    try {
-      const current = getRegisteredUsers();
-
-      const updated = [
-        user,
-        ...current.filter(
-          (u) =>
-            u.id !== user.id &&
-            u.username !== user.username &&
-            u.email?.toLowerCase() !== user.email?.toLowerCase()
-        ),
-      ];
-
-      localStorage.setItem(
-        "devsync_registered_users",
-        JSON.stringify(updated)
-      );
-    } catch (err) {
-      console.error("Could not save registered user:", err);
-    }
-  };
-
-  // --------------------------------------------------
-  // USERNAME VALIDATION
-  // --------------------------------------------------
-
-  const validateUsername = (value) => {
+  const validateUsername = async (value) => {
     const clean = value.trim().toLowerCase().replace(/^@/, "");
 
     if (!clean) {
@@ -144,26 +103,26 @@ export function AuthPage({
       return false;
     }
 
-    const registered = getRegisteredUsers();
-
-    const isTaken = registered.some(
-      (user) => user.username?.toLowerCase() === clean
-    );
-
-    if (isTaken) {
+    try {
+      const res = await authApi.checkUsername(clean);
+      if (res.available) {
+        setUsernameStatus("available");
+        setUsernameError("");
+        return true;
+      }
       setUsernameStatus("taken");
       setUsernameError(
-        "This username is already taken. Please choose another."
+        res.reason || "This username is already taken. Please choose another."
       );
       return false;
+    } catch {
+      setUsernameStatus("available");
+      setUsernameError("");
+      return true;
     }
-
-    setUsernameStatus("available");
-    setUsernameError("");
-    return true;
   };
 
-  const validateOnboardingUsername = (value) => {
+  const validateOnboardingUsername = async (value, emailOverride = null) => {
     const clean = value.trim().toLowerCase().replace(/^@/, "");
 
     if (!clean) {
@@ -182,24 +141,24 @@ export function AuthPage({
       return false;
     }
 
-    const registered = getRegisteredUsers();
-
-    const isTaken = registered.some(
-      (user) =>
-        user.username?.toLowerCase() === clean &&
-        user.email?.toLowerCase() !==
-          pendingGoogleUser?.email?.toLowerCase()
-    );
-
-    if (isTaken) {
+    try {
+      const res = await authApi.checkUsername(
+        clean,
+        emailOverride || pendingGoogleUser?.email || ""
+      );
+      if (res.available) {
+        setOnboardingStatus("available");
+        setOnboardingError("");
+        return true;
+      }
       setOnboardingStatus("taken");
-      setOnboardingError("Username is taken. Try another.");
+      setOnboardingError(res.reason || "Username is taken. Try another.");
       return false;
+    } catch {
+      setOnboardingStatus("available");
+      setOnboardingError("");
+      return true;
     }
-
-    setOnboardingStatus("available");
-    setOnboardingError("");
-    return true;
   };
 
   const handleNameChange = (value) => {
@@ -230,52 +189,94 @@ export function AuthPage({
   // GOOGLE SIGN-IN
   // --------------------------------------------------
 
-  const handleGoogleProfileSuccess = ({
+  const handleGoogleProfileSuccess = async ({
     name: googleName,
     email: googleEmail,
     avatarUrl,
+    accessToken,
   }) => {
-    const cleanEmail = googleEmail.trim().toLowerCase();
+    setGoogleLoading(true);
+    setGoogleOAuthError("");
+    try {
+      const data = await authApi.googleAuth({
+        name: googleName,
+        email: googleEmail,
+        avatarUrl,
+        accessToken,
+      });
 
-    const registered = getRegisteredUsers();
+      if (!data.needsOnboarding && data.token && data.user) {
+        setSessionToken(data.token);
+        setGoogleStep("closed");
+        onAuthSuccess(data.user, data.token);
+        return;
+      }
 
-    const existing = registered.find(
-      (user) => user.email?.toLowerCase() === cleanEmail
-    );
+      const profile = data.profile || {
+        name: googleName,
+        email: googleEmail,
+        avatarUrl,
+      };
+      const baseUsername = (profile.email || googleEmail || "user")
+        .split("@")[0]
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, "_")
+        .slice(0, 15);
+      const safeBase =
+        baseUsername.length >= 3 ? baseUsername : `${baseUsername}_dev`.slice(0, 15);
 
-    if (existing) {
-      setGoogleStep("closed");
-      onAuthSuccess(existing);
-      return;
+      setPendingGoogleUser({
+        name: profile.name || safeBase,
+        email: profile.email,
+        avatarUrl: profile.avatarUrl || "",
+        googleSub: profile.googleSub || null,
+        authProvider: "google",
+        avatarColor: "#0097a7",
+      });
+      setOnboardingUsername(safeBase);
+      setOnboardingError("");
+      validateOnboardingUsername(safeBase, profile.email);
+      setGoogleStep("onboarding");
+    } catch (err) {
+      setGoogleOAuthError(err.message || "Google authentication failed.");
+    } finally {
+      setGoogleLoading(false);
     }
-
-    const baseUsername = cleanEmail
-      .split("@")[0]
-      .toLowerCase()
-      .replace(/[^a-z0-9_]/g, "_")
-      .slice(0, 15);
-
-    const newGoogleUser = {
-      id: "goog_" + Date.now().toString(36),
-      name: googleName || cleanEmail.split("@")[0],
-      email: cleanEmail,
-      avatarUrl: avatarUrl || "",
-      authProvider: "google",
-      avatarColor: "#0097a7",
-    };
-
-    setPendingGoogleUser(newGoogleUser);
-    setOnboardingUsername(baseUsername);
-    setOnboardingError("");
-
-    validateOnboardingUsername(baseUsername);
-
-    setGoogleStep("onboarding");
   };
+
+  const ensureGoogleGsiLoaded = () =>
+    new Promise((resolve) => {
+      if (window.google?.accounts?.oauth2) {
+        resolve(true);
+        return;
+      }
+
+      const existing = document.querySelector(
+        'script[src="https://accounts.google.com/gsi/client"]'
+      );
+      if (!existing) {
+        const script = document.createElement("script");
+        script.src = "https://accounts.google.com/gsi/client";
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+
+      const startedAt = Date.now();
+      const timer = setInterval(() => {
+        if (window.google?.accounts?.oauth2) {
+          clearInterval(timer);
+          resolve(true);
+        } else if (Date.now() - startedAt > 3500) {
+          clearInterval(timer);
+          resolve(false);
+        }
+      }, 100);
+    });
 
   // Google OAuth popup using Google Identity Services.
   // This flow does not manually construct a redirect_uri.
-  const handleOpenGoogleAuth = () => {
+  const handleOpenGoogleAuth = async () => {
     setGoogleOAuthError("");
 
     if (!googleClientId) {
@@ -285,9 +286,10 @@ export function AuthPage({
       return;
     }
 
-    if (!window.google?.accounts?.oauth2) {
+    const ready = await ensureGoogleGsiLoaded();
+    if (!ready || !window.google?.accounts?.oauth2) {
       setGoogleOAuthError(
-        "Google Sign-In is not ready. Please refresh the page and try again."
+        "Google Sign-In could not load. Check your internet connection or ad-blocker and try again."
       );
       return;
     }
@@ -343,13 +345,14 @@ export function AuthPage({
                 );
               }
 
-              handleGoogleProfileSuccess({
+              await handleGoogleProfileSuccess({
                 name:
                   info.name ||
                   info.given_name ||
                   "Google User",
                 email: info.email,
                 avatarUrl: info.picture || "",
+                accessToken: tokenResponse.access_token,
               });
 
               setGoogleOAuthError("");
@@ -383,7 +386,7 @@ export function AuthPage({
   // EMAIL/PASSWORD SIGN-IN AND SIGN-UP
   // --------------------------------------------------
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
@@ -395,7 +398,8 @@ export function AuthPage({
         return;
       }
 
-      if (!validateUsername(username)) {
+      const unameValid = await validateUsername(username);
+      if (!unameValid) {
         setError("Please choose a valid and unique username.");
         return;
       }
@@ -409,102 +413,67 @@ export function AuthPage({
         setError("Password must be at least 6 characters long.");
         return;
       }
-
-      const registered = getRegisteredUsers();
-
-      if (
-        registered.some(
-          (user) => user.email?.toLowerCase() === cleanEmail
-        )
-      ) {
-        setError(
-          "An account with this email already exists. Please Sign In."
-        );
-        return;
-      }
-    } else {
-      if (!email.trim() || !password) {
-        setError("Please enter your email/username and password.");
-        return;
-      }
+    } else if (!email.trim() || !password) {
+      setError("Please enter your email/username and password.");
+      return;
     }
 
     setIsLoading(true);
+    try {
+      const data = isLogin
+        ? await authApi.login(email.trim(), password)
+        : await authApi.signup({
+            name: name.trim(),
+            username: username.trim().toLowerCase(),
+            email: cleanEmail,
+            password,
+            role: "Full Stack Developer",
+          });
 
-    setTimeout(() => {
+      setSessionToken(data.token);
+      onAuthSuccess(data.user, data.token);
+    } catch (err) {
+      setError(err.message || "Authentication failed. Please check your credentials.");
+    } finally {
       setIsLoading(false);
-
-      const registered = getRegisteredUsers();
-
-      if (isLogin) {
-        const query = email.trim().toLowerCase().replace(/^@/, "");
-
-        const existing = registered.find(
-          (user) =>
-            user.email?.toLowerCase() === query ||
-            user.username?.toLowerCase() === query
-        );
-
-        if (!existing) {
-          setError(
-            "No account found matching this email or username. Please Sign Up."
-          );
-          return;
-        }
-
-        if (existing.password && existing.password !== password) {
-          setError("Incorrect password. Please try again.");
-          return;
-        }
-
-        onAuthSuccess(existing);
-      } else {
-        const newUser = {
-          id: "dev_" + Date.now().toString(36),
-          name: name.trim(),
-          username: username.trim().toLowerCase(),
-          email: cleanEmail,
-          password,
-          role: "Full Stack Developer",
-          avatarColor: "#8B5CF6",
-          authProvider: "email",
-          createdAt: new Date().toISOString(),
-        };
-
-        saveRegisteredUser(newUser);
-        onAuthSuccess(newUser);
-      }
-    }, 500);
+    }
   };
 
   // --------------------------------------------------
   // GOOGLE ONBOARDING
   // --------------------------------------------------
 
-  const handleCompleteGoogleOnboarding = (e) => {
+  const handleCompleteGoogleOnboarding = async (e) => {
     e.preventDefault();
+    setOnboardingError("");
 
-    if (!validateOnboardingUsername(onboardingUsername)) {
-      setOnboardingError(
-        "Please provide a valid, unique username."
-      );
+    const valid = await validateOnboardingUsername(onboardingUsername);
+    if (!valid) {
+      setOnboardingError("Please provide a valid, unique username.");
       return;
     }
 
-    const finalUser = {
-      ...pendingGoogleUser,
-      username: onboardingUsername.trim().toLowerCase(),
-      role: onboardingRole,
-      techStack: onboardingTech,
-      avatarColor: onboardingAvatar,
-      createdAt: new Date().toISOString(),
-    };
+    setGoogleLoading(true);
+    try {
+      const data = await authApi.googleOnboarding({
+        name: pendingGoogleUser.name,
+        email: pendingGoogleUser.email,
+        avatarUrl: pendingGoogleUser.avatarUrl,
+        googleSub: pendingGoogleUser.googleSub,
+        username: onboardingUsername.trim().toLowerCase(),
+        role: onboardingRole,
+        techStack: onboardingTech,
+        avatarColor: onboardingAvatar,
+      });
 
-    saveRegisteredUser(finalUser);
-
-    setGoogleStep("closed");
-
-    onAuthSuccess(finalUser);
+      setSessionToken(data.token);
+      setGoogleStep("closed");
+      onAuthSuccess(data.user, data.token);
+    } catch (err) {
+      setOnboardingError(err.message || "Could not complete Google onboarding.");
+    } finally {
+      setGoogleLoading(false);
+    }
   };
 
   // --------------------------------------------------

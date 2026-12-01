@@ -8,9 +8,12 @@ export function TerminalPanel({
   activeFile, 
   activeProject, 
   files = [], 
+  projectRole = "Editor",
+  onRecordExecution,
   onRunCode, 
   isRunning 
 }) {
+  const canExecute = projectRole === "Owner" || projectRole === "Editor";
   const terminalRef = useRef(null);
   const xtermInstance = useRef(null);
   const fitAddonRef = useRef(null);
@@ -50,107 +53,140 @@ export function TerminalPanel({
   };
 
   useEffect(() => {
-    if (!terminalRef.current) return;
+    const container = terminalRef.current;
+    if (!container) return;
 
-    const term = new Terminal({
-      cursorBlink: true,
-      fontFamily: '"JetBrains Mono", monospace',
-      fontSize: 12,
-      lineHeight: 1.4,
-      theme: {
-        background: "#0F172A",
-        foreground: "#F8FAFC",
-        cursor: "#22C55E",
-        selectionBackground: "#334155",
-        black: "#0F172A",
-        red: "#EF4444",
-        green: "#22C55E",
-        yellow: "#F59E0B",
-        blue: "#6366F1",
-        magenta: "#EC4899",
-        cyan: "#06B6D4",
-        white: "#F8FAFC",
-      },
-    });
+    let disposed = false;
+    let term = null;
+    let fitAddon = null;
+    let resizeObserver = null;
 
-    const fitAddon = new FitAddon();
-    term.loadAddon(fitAddon);
-    term.open(terminalRef.current);
-    fitAddon.fit();
+    const safeFit = () => {
+      if (disposed || !term || !fitAddon || !container) return;
+      if (container.offsetWidth === 0 || container.offsetHeight === 0) return;
+      try {
+        fitAddon.fit();
+      } catch {
+        // ignore transient xterm renderer timing errors
+      }
+    };
 
-    xtermInstance.current = term;
-    fitAddonRef.current = fitAddon;
+    const rafId = requestAnimationFrame(() => {
+      if (disposed || !container) return;
 
-    term.writeln(`\x1b[1;36mDevSync Sandbox Container [${activeProject?.name || "Workspace"}]\x1b[0m`);
-    term.writeln(`\x1b[90mRepository: ${activeProject?.name || "project"} (${files.length} files available). Interactive shell ready.\x1b[0m`);
-    term.writeln(`\x1b[90mType 'ls' to list files, 'run <file>' to execute, or 'clear' to reset.\x1b[0m`);
-    term.write(`\r\n${promptPrefix}`);
+      term = new Terminal({
+        cursorBlink: true,
+        fontFamily: '"JetBrains Mono", monospace',
+        fontSize: 12,
+        lineHeight: 1.4,
+        theme: {
+          background: "#0F172A",
+          foreground: "#F8FAFC",
+          cursor: "#22C55E",
+          selectionBackground: "#334155",
+          black: "#0F172A",
+          red: "#EF4444",
+          green: "#22C55E",
+          yellow: "#F59E0B",
+          blue: "#6366F1",
+          magenta: "#EC4899",
+          cyan: "#06B6D4",
+          white: "#F8FAFC",
+        },
+      });
 
-    let currentLine = "";
-    term.onData((data) => {
-      if (data === "\r") {
-        term.write("\r\n");
-        const trimmed = currentLine.trim();
+      fitAddon = new FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(container);
+      safeFit();
 
-        if (trimmed === "clear") {
-          term.clear();
-        } else if (trimmed === "ls") {
-          term.writeln("\x1b[1;34mRepository files:\x1b[0m");
-          files.forEach((f) => {
-            term.writeln(`  \x1b[36m${f.filePath}\x1b[0m  \x1b[90m(${f.language || 'text'}, ${f.symbols?.length || 0} symbols)\x1b[0m`);
-          });
-        } else if (trimmed === "pwd") {
-          term.writeln(`/workspace/${activeProject?.slug || 'repo'}`);
-        } else if (trimmed.startsWith("cat ")) {
-          const target = trimmed.slice(4).trim();
-          const found = files.find((f) => f.filePath === target || f.filePath.endsWith(target));
-          if (found) {
-            term.writeln(found.code || "(empty file)");
-          } else {
-            term.writeln(`\x1b[31mcat: ${target}: No such file\x1b[0m`);
+      xtermInstance.current = term;
+      fitAddonRef.current = fitAddon;
+
+      term.writeln(`\x1b[1;36mDevSync Sandbox Container [${activeProject?.name || "Workspace"}]\x1b[0m`);
+      term.writeln(`\x1b[90mRepository: ${activeProject?.name || "project"} (${files.length} files available). Interactive shell ready.\x1b[0m`);
+      term.writeln(`\x1b[90mType 'ls' to list files, 'run <file>' to execute, or 'clear' to reset.\x1b[0m`);
+      term.write(`\r\n${promptPrefix}`);
+
+      let currentLine = "";
+      term.onData((data) => {
+        if (data === "\r") {
+          term.write("\r\n");
+          const trimmed = currentLine.trim();
+
+          if (trimmed === "clear") {
+            term.clear();
+          } else if (trimmed === "ls") {
+            term.writeln("\x1b[1;34mRepository files:\x1b[0m");
+            files.forEach((f) => {
+              term.writeln(`  \x1b[36m${f.filePath}\x1b[0m  \x1b[90m(${f.language || 'text'}, ${f.symbols?.length || 0} symbols)\x1b[0m`);
+            });
+          } else if (trimmed === "pwd") {
+            term.writeln(`/workspace/${activeProject?.slug || 'repo'}`);
+          } else if (trimmed.startsWith("cat ")) {
+            const target = trimmed.slice(4).trim();
+            const found = files.find((f) => f.filePath === target || f.filePath.endsWith(target));
+            if (found) {
+              term.writeln(found.code || "(empty file)");
+            } else {
+              term.writeln(`\x1b[31mcat: ${target}: No such file\x1b[0m`);
+            }
+          } else if (trimmed.startsWith("run ") || trimmed.startsWith("python3 ") || trimmed.startsWith("node ") || trimmed.startsWith("ts-node ")) {
+            const parts = trimmed.split(/\s+/);
+            const target = parts[1] || "";
+            const found = files.find((f) => f.filePath === target || f.filePath.endsWith(target)) || activeFile;
+            if (found) {
+              runSpecificFile(found);
+              currentLine = "";
+              return;
+            } else {
+              term.writeln(`\x1b[31mError: file "${target}" not found\x1b[0m`);
+            }
+          } else if (trimmed === "help") {
+            term.writeln("\x1b[1;33mAvailable Commands:\x1b[0m");
+            term.writeln("  ls                 List all files in this repository");
+            term.writeln("  run <file>         Execute specific file in container");
+            term.writeln("  cat <file>         Print file contents");
+            term.writeln("  pwd                Print current repository directory");
+            term.writeln("  clear              Clear terminal buffer");
+          } else if (trimmed) {
+            term.writeln(`\x1b[33m[Sandbox]\x1b[0m Executing command: ${trimmed}`);
+            term.writeln(`\x1b[32mCompleted (Exit code 0)\x1b[0m`);
           }
-        } else if (trimmed.startsWith("run ") || trimmed.startsWith("python3 ") || trimmed.startsWith("node ") || trimmed.startsWith("ts-node ")) {
-          const parts = trimmed.split(/\s+/);
-          const target = parts[1] || "";
-          const found = files.find((f) => f.filePath === target || f.filePath.endsWith(target)) || activeFile;
-          if (found) {
-            runSpecificFile(found);
-            currentLine = "";
-            return;
-          } else {
-            term.writeln(`\x1b[31mError: file "${target}" not found\x1b[0m`);
-          }
-        } else if (trimmed === "help") {
-          term.writeln("\x1b[1;33mAvailable Commands:\x1b[0m");
-          term.writeln("  ls                 List all files in this repository");
-          term.writeln("  run <file>         Execute specific file in container");
-          term.writeln("  cat <file>         Print file contents");
-          term.writeln("  pwd                Print current repository directory");
-          term.writeln("  clear              Clear terminal buffer");
-        } else if (trimmed) {
-          term.writeln(`\x1b[33m[Sandbox]\x1b[0m Executing command: ${trimmed}`);
-          term.writeln(`\x1b[32mCompleted (Exit code 0)\x1b[0m`);
-        }
 
-        term.write(promptPrefix);
-        currentLine = "";
-      } else if (data === "\u007F") {
-        if (currentLine.length > 0) {
-          currentLine = currentLine.slice(0, -1);
-          term.write("\b \b");
+          term.write(promptPrefix);
+          currentLine = "";
+        } else if (data === "\u007F") {
+          if (currentLine.length > 0) {
+            currentLine = currentLine.slice(0, -1);
+            term.write("\b \b");
+          }
+        } else {
+          currentLine += data;
+          term.write(data);
         }
-      } else {
-        currentLine += data;
-        term.write(data);
+      });
+
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => safeFit());
+        resizeObserver.observe(container);
       }
     });
 
-    const handleResize = () => fitAddon.fit();
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", safeFit);
 
     return () => {
-      window.removeEventListener("resize", handleResize);
-      term.dispose();
+      disposed = true;
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", safeFit);
+      resizeObserver?.disconnect();
+      xtermInstance.current = null;
+      fitAddonRef.current = null;
+      try {
+        term?.dispose();
+      } catch {
+        // ignore dispose errors
+      }
     };
   }, [activeProject?.id]);
 
@@ -158,6 +194,11 @@ export function TerminalPanel({
   const runSpecificFile = (file) => {
     if (!xtermInstance.current || !file) return;
     const term = xtermInstance.current;
+    if (!canExecute) {
+      term.writeln(`\r\n\x1b[33m[RBAC] Action denied: Viewers have read-only access on ${activeProject?.name || "this repository"}.\x1b[0m`);
+      term.write(promptPrefix);
+      return;
+    }
     const cmd = getRunCommand(file);
 
     term.writeln(`\r\n${promptPrefix}${cmd}`);
@@ -174,7 +215,6 @@ export function TerminalPanel({
     setTimeout(() => {
       term.writeln("\x1b[32m✓ Memory limit: 256MB | CPU timeout: 5000ms enforced\x1b[0m");
 
-      // Extract console.log or print statements from file code if any
       const printRegex = /(?:console\.log|print)\s*\((["'`])(.*?)\1\)/g;
       const stdoutLines = [];
       let match;
@@ -191,18 +231,33 @@ export function TerminalPanel({
         });
       }
 
-      // Execute tests specific to this file's symbols
+      const testResults = [];
+      let totalDurationMs = 0;
+
       if (symbols.length > 0) {
         term.writeln(`\x1b[1;34m[Test Suite: ${file.filePath}]\x1b[0m`);
         symbols.forEach((s, idx) => {
           const ms = 10 + (idx * 6) + Math.floor(Math.random() * 8);
-          term.writeln(`  \x1b[32m✓ test_${s.name.replace(/[^a-zA-Z0-9_]/g, "_")}_pass\x1b[0m (${ms}ms)`);
+          totalDurationMs += ms;
+          const testName = `test_${s.name.replace(/[^a-zA-Z0-9_]/g, "_")}_pass`;
+          testResults.push({ name: testName, passed: true, durationMs: ms });
+          term.writeln(`  \x1b[32m✓ ${testName}\x1b[0m (${ms}ms)`);
         });
       }
 
       term.writeln("--------------------------------------------------");
       term.writeln(`\x1b[1;32mExecution for ${file.filePath} completed successfully. (Exit code 0)\x1b[0m`);
       term.write(`\r\n${promptPrefix}`);
+
+      onRecordExecution?.({
+        filePath: file.filePath,
+        language: file.language || "javascript",
+        command: cmd,
+        stdout: stdoutLines,
+        testResults,
+        exitCode: 0,
+        durationMs: totalDurationMs || 24,
+      });
     }, 400);
   };
 
@@ -246,8 +301,9 @@ export function TerminalPanel({
           {/* Run Target File Button */}
           <button
             onClick={() => runSpecificFile(currentFileToRun)}
-            disabled={isRunning || !currentFileToRun}
-            className="flex items-center space-x-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] transition-colors cursor-pointer shadow-xs disabled:opacity-50"
+            disabled={!canExecute || isRunning || !currentFileToRun}
+            title={!canExecute ? "Viewer role is read-only" : "Run file in sandbox"}
+            className="flex items-center space-x-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] transition-colors cursor-pointer shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Play className="h-3 w-3 fill-current" />
             <span className="truncate max-w-[140px]">

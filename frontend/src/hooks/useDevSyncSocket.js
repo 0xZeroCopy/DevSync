@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
  * Custom hook connecting to DevSync WebSocket server (`ws://localhost:8080`).
  * Handles auto-reconnect, snapshot parsing, heartbeat loop, and telemetry logging.
  */
-export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
+export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser, activeProject = null) {
   const [isConnected, setIsConnected] = useState(false);
   const [locks, setLocks] = useState([]);
   const [events, setEvents] = useState([]);
@@ -156,7 +156,17 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
     return () => {
       unmounted = true;
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
-      if (socketRef.current) socketRef.current.close();
+      const ws = socketRef.current;
+      if (ws) {
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        if (ws.readyState === WebSocket.CONNECTING) {
+          ws.onopen = () => ws.close();
+        } else if (ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
+      }
     };
   }, [wsUrl, currentUser?.id, logEvent, send]);
 
@@ -187,6 +197,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
       setLastError(null);
       send({
         type: "ACQUIRE_LOCK",
+        projectId: activeProject?.id || null,
         filePath: file.filePath,
         symbolPath: symbol.symbolPath,
         startOffset: symbol.startOffset,
@@ -196,7 +207,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
         intent: intent || "Active symbol edit",
       });
     },
-    [currentUser, send]
+    [currentUser, activeProject?.id, send]
   );
 
   const releaseLock = useCallback(
@@ -205,11 +216,12 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
       setLastError(null);
       send({
         type: "RELEASE_LOCK",
+        projectId: activeProject?.id || null,
         symbolPath,
         ownerId: currentUser.id,
       });
     },
-    [currentUser, send]
+    [currentUser, activeProject?.id, send]
   );
 
   const requestHandover = useCallback(
@@ -218,6 +230,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
       setLastError(null);
       send({
         type: "HANDOVER_REQUEST",
+        projectId: activeProject?.id || null,
         requestId: "ho_" + Date.now().toString(36),
         filePath: lock.filePath,
         symbolPath: lock.symbolPath,
@@ -227,7 +240,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
         note: note || "Need to edit this symbol next",
       });
     },
-    [currentUser, send]
+    [currentUser, activeProject?.id, send]
   );
 
   const respondHandover = useCallback(
@@ -235,6 +248,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
       if (!currentUser) return;
       send({
         type: "HANDOVER_RESPONSE",
+        projectId: activeProject?.id || null,
         requestId,
         symbolPath,
         responderUserId: currentUser.id,
@@ -243,7 +257,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
       });
       setHandoverAlert(null);
     },
-    [currentUser, send]
+    [currentUser, activeProject?.id, send]
   );
 
   return {

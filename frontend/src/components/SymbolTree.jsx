@@ -31,7 +31,9 @@ export function SymbolTree({
   onDeleteFile,
   activeProject,
   currentUser,
+  projectRole = "Editor",
 }) {
+  const canEdit = projectRole === "Owner" || projectRole === "Editor";
   const [openFolders, setOpenFolders] = useState({});
   const [isCreatingFile, setIsCreatingFile] = useState(false);
   const [newFilePath, setNewFilePath] = useState("");
@@ -133,7 +135,7 @@ export function SymbolTree({
               {file.symbols?.length || 0}
             </span>
 
-            {onDeleteFile && files.length > 1 && (
+            {canEdit && onDeleteFile && files.length > 1 && (
               <button
                 type="button"
                 className="st-delete-button"
@@ -266,33 +268,39 @@ export function SymbolTree({
             </span>
           </div>
 
-          <div className="st-create-actions">
+          {canEdit ? (
+            <div className="st-create-actions">
 
-            <button
-              type="button"
-              className="st-create-button"
-              title="Create new file"
-              onClick={() => {
-                setIsCreatingFile(true);
-                setIsCreatingFolder(false);
-              }}
-            >
-              <FilePlus2 size={16} />
-            </button>
+              <button
+                type="button"
+                className="st-create-button"
+                title="Create new file"
+                onClick={() => {
+                  setIsCreatingFile(true);
+                  setIsCreatingFolder(false);
+                }}
+              >
+                <FilePlus2 size={16} />
+              </button>
 
-            <button
-              type="button"
-              className="st-create-button"
-              title="Create new folder"
-              onClick={() => {
-                setIsCreatingFolder(true);
-                setIsCreatingFile(false);
-              }}
-            >
-              <FolderPlus size={16} />
-            </button>
+              <button
+                type="button"
+                className="st-create-button"
+                title="Create new folder"
+                onClick={() => {
+                  setIsCreatingFolder(true);
+                  setIsCreatingFile(false);
+                }}
+              >
+                <FolderPlus size={16} />
+              </button>
 
-          </div>
+            </div>
+          ) : (
+            <span className="st-file-count" title="Read-only Viewer access">
+              Viewer
+            </span>
+          )}
         </div>
       </div>
 
