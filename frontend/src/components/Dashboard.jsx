@@ -42,7 +42,9 @@ export function Dashboard({
 }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterType, setFilterType] = useState("all");
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(
+  () => document.documentElement.dataset.theme === "dark"
+);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -63,13 +65,13 @@ export function Dashboard({
 
   const [joinRequestToast, setJoinRequestToast] = useState("");
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = isDarkMode ? "dark" : "light";
+ useEffect(() => {
+  document.documentElement.dataset.theme = isDarkMode
+    ? "dark"
+    : "light";
 
-    return () => {
-      document.documentElement.dataset.theme = "light";
-    };
-  }, [isDarkMode]);
+  window.dispatchEvent(new Event("devsync-theme-change"));
+}, [isDarkMode]);
 
   const username = currentUser?.username || "";
   const userId = currentUser?.id;
@@ -361,18 +363,11 @@ export function Dashboard({
             type="button"
             onClick={() => setIsDarkMode((value) => !value)}
             className="dashboard-theme-toggle"
-            title={
-              isDarkMode
-                ? "Switch to light mode"
-                : "Switch to dark mode"
-            }
-            aria-label={
-              isDarkMode
-                ? "Switch to light mode"
-                : "Switch to dark mode"
-            }
+            title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
           >
             {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
+            <span>{isDarkMode ? "Light mode" : "Dark mode"}</span>
           </button>
         </div>
       </header>

@@ -1,376 +1,655 @@
+
 import React, { useState } from "react";
-import { 
-  User, 
-  Mail, 
-  Briefcase, 
-  Shield, 
-  Lock, 
-  Key, 
-  Clock, 
-  Copy, 
-  Check, 
-  ArrowLeft, 
-  LogOut, 
-  CheckCircle2, 
-  Layers, 
-  Activity, 
+import {
+  User,
+  Mail,
+  Briefcase,
+  Shield,
+  Lock,
+  Key,
+  Copy,
+  Check,
+  ArrowLeft,
+  LogOut,
+  CheckCircle2,
+  Layers,
+  Activity,
+  Save,
+  Globe,
+  Github,
+  Clock3,
   Sparkles,
   Wifi,
-  Save,
-  Globe
+  Code2,
+  AtSign,
+  ArrowUpRight,
 } from "lucide-react";
+import "./ProfilePage.css";
+import EditorTopbar from "./EditorTopbar";
 
 const AVATAR_COLORS = [
-  { name: "Purple", hex: "#8B5CF6" },
-  { name: "Indigo", hex: "#6366F1" },
-  { name: "Green", hex: "#22C55E" },
-  { name: "Amber", hex: "#F59E0B" },
-  { name: "Rose", hex: "#F43F5E" },
-  { name: "Cyan", hex: "#06B6D4" },
-  { name: "Orange", hex: "#F97316" },
-  { name: "Pink", hex: "#EC4899" },
+  { name: "Copper", hex: "#B98B6E" },
+  { name: "Charcoal", hex: "#454B50" },
+  { name: "Forest", hex: "#398568" },
+  { name: "Olive", hex: "#8A8B58" },
+  { name: "Terracotta", hex: "#B96F59" },
+  { name: "Sand", hex: "#C6A77D" },
+  { name: "Slate", hex: "#647786" },
+  { name: "Rosewood", hex: "#986B72" },
 ];
 
-export function ProfilePage({ 
-  currentUser, 
-  onUpdateUser, 
-  onBackToWorkspace, 
+export function ProfilePage({
+  currentUser,
+  onUpdateUser,
+  onBackToWorkspace,
   onNavigateDashboard,
   onLogout,
   locks = [],
   onReleaseLock,
-  isConnected
+  isConnected,
 }) {
-  const [name, setName] = useState(currentUser.name || "");
-  const [username, setUsername] = useState(currentUser.username || currentUser.name.toLowerCase().replace(/[^a-z0-9_]/g, "_"));
-  const [email, setEmail] = useState(currentUser.email || `${currentUser.name.toLowerCase()}@devsync.io`);
-  const [role, setRole] = useState(currentUser.role || "Developer");
-  const [avatarColor, setAvatarColor] = useState(currentUser.avatarColor || "#8B5CF6");
+  const user = currentUser || {};
+  const displayName = user.name || "Developer";
+
+  const [isDarkMode, setIsDarkMode] = useState(
+  () => document.documentElement.getAttribute("data-theme") === "dark"
+);
+
+const handleThemeToggle = () => {
+  const nextTheme = !isDarkMode;
+
+  setIsDarkMode(nextTheme);
+  document.documentElement.setAttribute(
+    "data-theme",
+    nextTheme ? "dark" : "light"
+  );
+};
+
+  const [name, setName] = useState(displayName);
+  const [username, setUsername] = useState(
+    user.username ||
+      displayName.toLowerCase().replace(/[^a-z0-9_]/g, "_")
+  );
+  const [email, setEmail] = useState(user.email || "");
+  const [role, setRole] = useState(user.role || "Developer");
+  const [avatarColor, setAvatarColor] = useState(
+    user.avatarColor || "#B98B6E"
+  );
+
   const [copied, setCopied] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Find active lock held by this user
-  const myLock = locks.find((l) => l.ownerId === currentUser.id);
+  const myLock = locks.find((lock) => lock.ownerId === user.id);
 
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(currentUser.id);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(String(user.id || ""));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
-    const updated = {
-      ...currentUser,
-      name: name.trim() || currentUser.name,
-      username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ""),
+  const handleSave = (event) => {
+    event.preventDefault();
+
+    const updatedUser = {
+      ...user,
+      name: name.trim() || user.name,
+      username: username
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, ""),
       email: email.trim(),
-      role: role.trim(),
+      role: role.trim() || "Developer",
       avatarColor,
     };
-    onUpdateUser(updated);
+
+    onUpdateUser?.(updatedUser);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
   };
 
-  return (
-    <div className="min-h-screen w-screen bg-[#0F172A] text-slate-100 flex flex-col font-sans select-none overflow-y-auto">
-      {/* Top Navbar */}
-      <header className="h-14 bg-[#1E293B] border-b border-[#334155] px-6 flex items-center justify-between sticky top-0 z-20">
-        <div className="flex items-center space-x-3">
-          {onNavigateDashboard && (
-            <button
-              onClick={onNavigateDashboard}
-              className="flex items-center space-x-1.5 text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg bg-[#0F172A] border border-[#334155] hover:border-slate-500 transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="h-3.5 w-3.5 text-indigo-400" />
-              <span>Projects Dashboard</span>
-            </button>
-          )}
+  const initials = (name || "U")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 
-          {onBackToWorkspace && (
-            <button
-              onClick={onBackToWorkspace}
-              className="flex items-center space-x-1.5 text-xs font-medium text-slate-300 hover:text-white px-3 py-1.5 rounded-lg bg-[#0F172A] border border-[#334155] hover:border-slate-500 transition-colors cursor-pointer"
-            >
-              <span>Code Editor</span>
-            </button>
-          )}
-          
-          <div className="h-4 w-px bg-[#334155]" />
-          
-          <div className="flex items-center space-x-2">
-            <div className="h-6 w-6 rounded bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center">
-              <Layers className="h-3.5 w-3.5 text-white" />
+  return (
+    
+    <div className="profile-shell">
+      {/* Navigation */}
+      <header className="profile-header">
+        <div className="profile-header-left">
+          <div className="profile-brand">
+            <div className="profile-logo">
+              <Layers size={21} />
             </div>
-            <span className="text-xs font-semibold text-slate-200">DevSync Profile & Identity</span>
+
+            <div className="profile-brand-copy">
+              <span className="profile-brand-name">DevSync</span>
+              <span className="profile-brand-label">DEVELOPER HUB</span>
+            </div>
           </div>
+
+          <div className="profile-nav-divider" />
+
+          <nav className="profile-navigation">
+            {onNavigateDashboard && (
+              <button
+                type="button"
+                className="profile-nav-link"
+                onClick={onNavigateDashboard}
+              >
+                <ArrowLeft size={15} />
+                <span>Dashboard</span>
+              </button>
+            )}
+
+            {onBackToWorkspace && (
+              <button
+                type="button"
+                className="profile-nav-link"
+                onClick={onBackToWorkspace}
+              >
+                <Code2 size={15} />
+                <span>Code Editor</span>
+              </button>
+            )}
+          </nav>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="profile-header-right">
+          <div className="profile-header-status">
+            <span
+              className={`profile-status-dot ${
+                isConnected ? "online" : "offline"
+              }`}
+            />
+            <span>{isConnected ? "Connected" : "Offline"}</span>
+          </div>
+
           <button
+            type="button"
+            className="profile-signout-button"
             onClick={onLogout}
-            className="flex items-center space-x-1.5 text-xs text-rose-300 hover:text-rose-100 px-3 py-1.5 rounded-lg bg-rose-950/40 border border-rose-800/60 hover:bg-rose-900/40 transition-colors cursor-pointer"
           >
-            <LogOut className="h-3.5 w-3.5" />
+            <LogOut size={15} />
             <span>Sign Out</span>
           </button>
         </div>
       </header>
 
-      {/* Profile Body */}
-      <main className="flex-1 max-w-4xl w-full mx-auto p-6 md:p-8 space-y-6">
-        {/* Save confirmation toast */}
+      <main className="profile-main">
+        {/* Page heading */}
+        <section className="profile-page-heading">
+          <div>
+            <div className="profile-eyebrow">
+              <Sparkles size={13} />
+              DEVELOPER ACCOUNT
+            </div>
+
+            <h1>
+              Your <span>Profile.</span>
+            </h1>
+
+            <p>
+              Manage your developer identity, account preferences and
+              collaboration activity.
+            </p>
+          </div>
+
+          <div className="profile-heading-status">
+            <span className="profile-status-dot online" />
+            Developer workspace
+          </div>
+        </section>
+
+        {/* Save confirmation */}
         {saveSuccess && (
-          <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-500/60 text-emerald-200 text-xs flex items-center space-x-2 animate-in slide-in-from-top-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span>Profile settings saved and synced across active DevSync sessions!</span>
+          <div className="profile-toast">
+            <CheckCircle2 size={18} />
+            <span>Your profile changes have been saved.</span>
           </div>
         )}
 
-        {/* User Hero Banner */}
-        <div className="bg-[#1E293B] border border-[#334155] rounded-2xl p-6 relative overflow-hidden shadow-xl">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-indigo-500/5 rounded-full blur-3xl pointer-events-none" />
-          
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative z-10">
-            <div className="flex items-center space-x-5">
-              {/* Large Avatar */}
-              <div 
-                className="h-20 w-20 rounded-2xl flex items-center justify-center text-3xl font-extrabold text-white shadow-2xl border-2 border-white/20 shrink-0"
+        {/* Identity hero */}
+        <section className="profile-identity-card">
+          <div className="profile-identity-decoration" />
+          <div className="profile-identity-grid" />
+
+          <div className="profile-identity-content">
+            <div className="profile-identity-main">
+              <div
+                className="profile-avatar-large"
                 style={{ backgroundColor: avatarColor }}
               >
-                {name[0] || "U"}
+                {initials}
+                <span className="profile-avatar-online" />
               </div>
 
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h1 className="text-xl font-bold text-white">{name}</h1>
-                  {currentUser.username && (
-                    <span className="text-xs font-mono text-indigo-400">@{currentUser.username}</span>
-                  )}
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-950/70 border border-indigo-700/60 text-indigo-300 font-mono">
-                    {role}
-                  </span>
+              <div className="profile-identity-copy">
+                <div className="profile-identity-kicker">
+                  DEVSYNC MEMBER
                 </div>
-                <p className="text-xs text-slate-400 mt-1 flex items-center space-x-2">
-                  <span>{email}</span>
-                  <span>•</span>
-                  <span className="flex items-center space-x-1 text-emerald-400">
-                    <CheckCircle2 className="h-3 w-3" />
-                    <span>Verified Developer</span>
+
+                <h2>{name || "Your Name"}</h2>
+
+                <div className="profile-username">
+                  <AtSign size={13} />
+                  {username || "your_username"}
+                </div>
+
+                <div className="profile-identity-tags">
+                  <span className="profile-role-tag">
+                    <Briefcase size={12} />
+                    {role || "Developer"}
                   </span>
-                </p>
-                <div className="mt-2.5 flex items-center space-x-2">
-                  <span className="text-[11px] font-mono text-slate-400 bg-[#0F172A] px-2.5 py-1 rounded-md border border-[#334155] flex items-center space-x-1.5">
-                    <span className="text-slate-500">ID:</span>
-                    <span>{currentUser.id}</span>
+
+                  <span className="profile-verified-tag">
+                    <CheckCircle2 size={13} />
+                    Verified Developer
                   </span>
-                  <button
-                    onClick={handleCopyId}
-                    className="p-1 rounded bg-[#0F172A] border border-[#334155] hover:border-slate-500 text-slate-400 hover:text-white transition-colors cursor-pointer"
-                    title="Copy Developer ID"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Auth Provider Badge */}
-            <div className="flex flex-col items-end space-y-2">
-              <div className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-[#0F172A] border border-[#334155] text-xs">
-                {currentUser.authProvider === "google" ? (
+            <div className="profile-identity-side">
+              <div className="profile-auth-badge">
+                {user.authProvider === "google" ? (
                   <>
-                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24">
-                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                      />
                     </svg>
-                    <span className="text-slate-300">Signed in via Google</span>
+                    <span>Google Account</span>
                   </>
                 ) : (
                   <>
-                    <Mail className="h-3.5 w-3.5 text-indigo-400" />
-                    <span className="text-slate-300">Email & Password Auth</span>
+                    <Mail size={15} />
+                    <span>Email Account</span>
                   </>
                 )}
               </div>
-              <span className="text-[10px] text-slate-500">
-                Connection: <span className={isConnected ? "text-emerald-400" : "text-rose-400"}>{isConnected ? "Active (Port 8080)" : "Offline"}</span>
-              </span>
+
+              <div className="profile-developer-id">
+                <div>
+                  <span>DEVELOPER ID</span>
+                  <strong>{user.id || "Not available"}</strong>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  title="Copy Developer ID"
+                  aria-label="Copy Developer ID"
+                >
+                  {copied ? (
+                    <Check size={15} />
+                  ) : (
+                    <Copy size={15} />
+                  )}
+                </button>
+              </div>
+
+              <div className="profile-connection-line">
+                <Wifi size={13} />
+                <span>
+                  {isConnected
+                    ? "Realtime connection active"
+                    : "Realtime connection offline"}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Grid: Edit Profile Form + Active Concurrency State */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Edit Form (2 cols) */}
-          <div className="md:col-span-2 bg-[#1E293B] border border-[#334155] rounded-2xl p-6 shadow-xl">
-            <h2 className="text-sm font-bold text-white mb-4 flex items-center space-x-2">
-              <User className="h-4 w-4 text-indigo-400" />
-              <span>Edit Profile Details</span>
-            </h2>
+          <div className="profile-identity-footer">
+            <span>
+              <Globe size={13} />
+              Collaborative development workspace
+            </span>
+            <span>DEVSYNC / PROFILE</span>
+          </div>
+        </section>
 
-            <form onSubmit={handleSave} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Full Name / Handle
-                </label>
-                <div className="relative">
-                  <User className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs text-white outline-none"
-                    placeholder="Your Name"
-                    required
-                  />
-                </div>
+        {/* Main content */}
+        <div className="profile-content-grid">
+          {/* Profile editor */}
+          <section className="profile-panel profile-editor-panel">
+            <div className="profile-panel-heading">
+              <div className="profile-panel-icon">
+                <User size={19} />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Developer Email
-                </label>
-                <div className="relative">
-                  <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs text-white outline-none"
-                    placeholder="developer@devsync.io"
-                    required
-                  />
+                <h2>Personal information</h2>
+                <p>Update your public developer identity.</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSave} className="profile-form">
+              <div className="profile-form-grid">
+                <div className="profile-field">
+                  <label htmlFor="profile-name">Full name</label>
+                  <div className="profile-input-wrap">
+                    <User size={16} />
+                    <input
+                      id="profile-name"
+                      type="text"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Your full name"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="profile-field">
+                  <label htmlFor="profile-username">Username</label>
+                  <div className="profile-input-wrap">
+                    <AtSign size={16} />
+                    <input
+                      id="profile-username"
+                      type="text"
+                      value={username}
+                      onChange={(event) =>
+                        setUsername(
+                          event.target.value.replace(/[^a-zA-Z0-9_]/g, "")
+                        )
+                      }
+                      placeholder="your_username"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="profile-field profile-field-full">
+                  <label htmlFor="profile-email">Email address</label>
+                  <div className="profile-input-wrap">
+                    <Mail size={16} />
+                    <input
+                      id="profile-email"
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="developer@example.com"
+                      required
+                    />
+                  </div>
+                  <small>
+                    Your email is used for your DevSync account identity.
+                  </small>
+                </div>
+
+                <div className="profile-field profile-field-full">
+                  <label htmlFor="profile-role">Engineering role</label>
+                  <div className="profile-input-wrap">
+                    <Briefcase size={16} />
+                    <input
+                      id="profile-role"
+                      type="text"
+                      value={role}
+                      onChange={(event) => setRole(event.target.value)}
+                      placeholder="Full Stack Developer"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Engineering Role
-                </label>
-                <div className="relative">
-                  <Briefcase className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#0F172A] border border-[#334155] focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-xs text-white outline-none"
-                    placeholder="Full Stack Developer"
+              <div className="profile-color-section">
+                <div className="profile-color-heading">
+                  <div>
+                    <h3>Avatar appearance</h3>
+                    <p>Choose a color for your developer identity.</p>
+                  </div>
+
+                  <span
+                    className="profile-color-preview"
+                    style={{ backgroundColor: avatarColor }}
                   />
                 </div>
-              </div>
 
-              {/* Avatar Color Picker */}
-              <div>
-                <label className="block text-xs font-medium text-slate-300 mb-2">
-                  Avatar Theme Color
-                </label>
-                <div className="flex items-center space-x-2">
-                  {AVATAR_COLORS.map((col) => (
+                <div className="profile-color-options">
+                  {AVATAR_COLORS.map((color) => (
                     <button
-                      key={col.hex}
+                      key={color.hex}
                       type="button"
-                      onClick={() => setAvatarColor(col.hex)}
-                      className={`h-7 w-7 rounded-xl transition-all cursor-pointer flex items-center justify-center ${
-                        avatarColor === col.hex ? "ring-2 ring-white scale-110 shadow-lg" : "opacity-80 hover:opacity-100"
+                      title={color.name}
+                      aria-label={`Select ${color.name} avatar color`}
+                      aria-pressed={avatarColor === color.hex}
+                      onClick={() => setAvatarColor(color.hex)}
+                      className={`profile-color-option ${
+                        avatarColor === color.hex ? "selected" : ""
                       }`}
-                      style={{ backgroundColor: col.hex }}
-                      title={col.name}
+                      style={{ backgroundColor: color.hex }}
                     >
-                      {avatarColor === col.hex && <Check className="h-3.5 w-3.5 text-white" />}
+                      {avatarColor === color.hex && (
+                        <Check size={16} />
+                      )}
                     </button>
                   ))}
                 </div>
               </div>
 
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition-colors flex items-center space-x-2 shadow-lg shadow-indigo-600/30 cursor-pointer"
-                >
-                  <Save className="h-3.5 w-3.5" />
-                  <span>Save Profile Updates</span>
+              <div className="profile-form-footer">
+                <div className="profile-save-note">
+                  <Shield size={14} />
+                  Your profile settings are managed by your account.
+                </div>
+
+                <button type="submit" className="profile-save-button">
+                  <Save size={16} />
+                  <span>Save changes</span>
+                  <ArrowUpRight size={15} />
                 </button>
               </div>
             </form>
-          </div>
+          </section>
 
-          {/* Active Locks & Concurrency Telemetry (1 col) */}
-          <div className="space-y-6">
-            {/* Active Lock Card */}
-            <div className="bg-[#1E293B] border border-[#334155] rounded-2xl p-5 shadow-xl">
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider mb-3 flex items-center justify-between">
-                <span className="flex items-center space-x-1.5">
-                  <Key className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Held Symbol Lock</span>
-                </span>
-                {myLock && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+          {/* Sidebar */}
+          <aside className="profile-sidebar">
+            {/* Account overview */}
+            <section className="profile-panel profile-overview-panel">
+              <div className="profile-panel-heading compact">
+                <div className="profile-panel-icon">
+                  <Activity size={18} />
+                </div>
+                <div>
+                  <h2>Account overview</h2>
+                  <p>Your current workspace status.</p>
+                </div>
+              </div>
+
+              <div className="profile-overview-list">
+                <div className="profile-overview-item">
+                  <span className="profile-overview-icon">
+                    <Wifi size={16} />
+                  </span>
+                  <div>
+                    <strong>Connection</strong>
+                    <small>Realtime server</small>
+                  </div>
+                  <span
+                    className={`profile-overview-value ${
+                      isConnected ? "success" : "danger"
+                    }`}
+                  >
+                    {isConnected ? "Online" : "Offline"}
+                  </span>
+                </div>
+
+                <div className="profile-overview-item">
+                  <span className="profile-overview-icon">
+                    <Key size={16} />
+                  </span>
+                  <div>
+                    <strong>Active locks</strong>
+                    <small>Symbols currently held</small>
+                  </div>
+                  <span className="profile-overview-value">
+                    {myLock ? "1" : "0"}
+                  </span>
+                </div>
+
+                <div className="profile-overview-item">
+                  <span className="profile-overview-icon">
+                    <Shield size={16} />
+                  </span>
+                  <div>
+                    <strong>Account status</strong>
+                    <small>Developer identity</small>
+                  </div>
+                  <span className="profile-overview-value success">
                     Active
                   </span>
-                )}
-              </h3>
+                </div>
+              </div>
+            </section>
+
+            {/* Active lock */}
+            <section className="profile-panel profile-lock-panel">
+              <div className="profile-panel-heading compact">
+                <div className="profile-panel-icon copper">
+                  <Lock size={18} />
+                </div>
+                <div>
+                  <h2>Held symbol lock</h2>
+                  <p>Your active editing lease.</p>
+                </div>
+              </div>
 
               {myLock ? (
-                <div className="space-y-3">
-                  <div className="p-3 rounded-xl bg-[#0F172A] border border-emerald-500/40">
-                    <div className="text-[11px] font-mono text-emerald-300 font-semibold truncate" title={myLock.symbolPath}>
-                      {myLock.symbolPath.split("::").pop() || myLock.symbolPath}
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5">
-                      {myLock.filePath}
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>Intent: {myLock.intent || "editing"}</span>
-                      <span className="font-mono text-emerald-400">Lines {myLock.startLine}-{myLock.endLine}</span>
-                    </div>
+                <div className="profile-lock-details">
+                  <div className="profile-lock-status">
+                    <span className="profile-status-dot online" />
+                    LOCK ACTIVE
+                  </div>
+
+                  <h3>
+                    {myLock.symbolPath?.split("::").pop() ||
+                      myLock.symbolPath}
+                  </h3>
+
+                  <p className="profile-lock-file">
+                    {myLock.filePath}
+                  </p>
+
+                  <div className="profile-lock-meta">
+                    <span>Intent</span>
+                    <strong>{myLock.intent || "Editing"}</strong>
+                  </div>
+
+                  <div className="profile-lock-meta">
+                    <span>Line range</span>
+                    <strong>
+                      {myLock.startLine}-{myLock.endLine}
+                    </strong>
                   </div>
 
                   {onReleaseLock && (
                     <button
+                      type="button"
+                      className="profile-release-button"
                       onClick={() => onReleaseLock(myLock.symbolPath)}
-                      className="w-full py-1.5 text-xs rounded-lg bg-rose-950/60 border border-rose-800/80 hover:bg-rose-900/60 text-rose-300 font-medium transition-colors cursor-pointer"
                     >
-                      Release Lock Now
+                      <Lock size={14} />
+                      Release lock
                     </button>
                   )}
                 </div>
               ) : (
-                <div className="p-4 rounded-xl bg-[#0F172A] border border-[#334155] text-center text-xs text-slate-400">
-                  <Lock className="h-6 w-6 text-slate-600 mx-auto mb-2" />
-                  <p>You currently hold 0 locks.</p>
-                  <p className="text-[10px] text-slate-500 mt-1">Ready to acquire symbols in the editor.</p>
+                <div className="profile-no-lock">
+                  <div className="profile-no-lock-icon">
+                    <Lock size={23} />
+                  </div>
+                  <h3>No active locks</h3>
+                  <p>
+                    You are not currently holding a symbol lock. Open a
+                    project to start collaborating.
+                  </p>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* Protocol Rules Card */}
-            <div className="bg-[#1E293B] border border-[#334155] rounded-2xl p-5 shadow-xl text-xs space-y-2.5">
-              <h3 className="text-xs font-bold text-slate-300 flex items-center space-x-1.5">
-                <Shield className="h-3.5 w-3.5 text-indigo-400" />
-                <span>DevSync Concurrency Rules</span>
-              </h3>
-              <ul className="space-y-1.5 text-[11px] text-slate-400">
-                <li className="flex items-start space-x-1.5">
-                  <span className="text-emerald-400 font-bold">•</span>
-                  <span><strong>1 Lock Limit:</strong> Strict single active lock per developer to prevent hoard deadlocks.</span>
-                </li>
-                <li className="flex items-start space-x-1.5">
-                  <span className="text-emerald-400 font-bold">•</span>
-                  <span><strong>30s TTL:</strong> Ephemeral leases with automated background sweep evictions.</span>
-                </li>
-                <li className="flex items-start space-x-1.5">
-                  <span className="text-emerald-400 font-bold">•</span>
-                  <span><strong>Heartbeats:</strong> Heartbeat pings extend lease duration while editing.</span>
-                </li>
-              </ul>
-            </div>
-          </div>
+            {/* Concurrency rules */}
+            <section className="profile-panel profile-rules-panel">
+              <div className="profile-panel-heading compact">
+                <div className="profile-panel-icon">
+                  <Shield size={18} />
+                </div>
+                <div>
+                  <h2>Concurrency protocol</h2>
+                  <p>How DevSync protects shared editing.</p>
+                </div>
+              </div>
+
+              <div className="profile-rule-list">
+                <div className="profile-rule">
+                  <span className="profile-rule-number">01</span>
+                  <div>
+                    <strong>Single lock limit</strong>
+                    <p>
+                      One active symbol lock per developer.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="profile-rule">
+                  <span className="profile-rule-number">02</span>
+                  <div>
+                    <strong>30-second TTL</strong>
+                    <p>
+                      Temporary leases expire automatically.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="profile-rule">
+                  <span className="profile-rule-number">03</span>
+                  <div>
+                    <strong>Heartbeat renewal</strong>
+                    <p>
+                      Active editing extends the lease duration.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
         </div>
+
+        {/* Footer */}
+        <footer className="profile-footer">
+          <div className="profile-footer-brand">
+            <Layers size={15} />
+            <span>DEVSYNC</span>
+          </div>
+
+          <span>Built for collaborative development.</span>
+
+          <span>PROFILE & IDENTITY</span>
+        </footer>
       </main>
     </div>
   );
 }
+
+export default ProfilePage;
