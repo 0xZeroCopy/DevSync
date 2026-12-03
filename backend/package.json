@@ -11,6 +11,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "ws": "^8.23.0"
+    "ws": "^8.23.0",
+    "y-websocket": "^1.5.4",
+    "yjs": "^13.6.33"
   }
 }

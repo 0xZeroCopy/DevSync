@@ -79,3 +79,45 @@
   height: 8px !important;
   box-shadow: 0 0 6px rgba(245, 158, 11, 0.8);
 }
+
+/* ─── y-monaco Remote Cursor & Selection Styles ────────────────────────── */
+/* Cursor caret */
+.yRemoteSelection {
+  background-color: rgba(99, 102, 241, 0.25);
+}
+.yRemoteSelectionHead {
+  position: absolute;
+  border-left: 2px solid;
+  border-top: 2px solid;
+  border-bottom: 2px solid;
+  height: 100%;
+  box-sizing: border-box;
+}
+.yRemoteSelectionHead::after {
+  position: absolute;
+  content: " ";
+  border: 3px solid;
+  border-radius: 4px;
+  left: -4px;
+  top: -5px;
+}
+/* Name tag that floats above cursor */
+.yRemoteSelectionHead-name {
+  position: absolute;
+  top: -1.4em;
+  left: -2px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  font-family: "JetBrains Mono", monospace;
+  color: #fff;
+  pointer-events: none;
+  z-index: 999;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.yRemoteSelectionHead:hover .yRemoteSelectionHead-name {
+  opacity: 1;
+}

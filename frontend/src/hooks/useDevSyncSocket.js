@@ -11,6 +11,8 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
   const [lastError, setLastError] = useState(null);
   const [latency, setLatency] = useState(12);
   const [handoverAlert, setHandoverAlert] = useState(null);
+  const [remoteProjects, setRemoteProjects] = useState([]);
+  const [remoteInvitations, setRemoteInvitations] = useState([]);
 
   const socketRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
@@ -53,6 +55,7 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
           setIsConnected(true);
           setLastError(null);
           send({ type: "GET_STATE" });
+          send({ type: "GET_WORKSPACE_STATE" });
         };
 
         ws.onmessage = (event) => {
@@ -64,6 +67,29 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
             switch (data.type) {
               case "STATE_SNAPSHOT":
                 setLocks(data.locks || []);
+                break;
+
+              case "WORKSPACE_SYNC":
+                setRemoteProjects(data.projects || []);
+                setRemoteInvitations(data.invitations || []);
+                break;
+
+              case "PROJECT_SYNCED":
+                if (data.project?.id) {
+                  setRemoteProjects((prev) => {
+                    const filtered = prev.filter((p) => p.id !== data.project.id);
+                    return [data.project, ...filtered];
+                  });
+                }
+                break;
+
+              case "INVITATION_SYNCED":
+                if (data.invitation?.id) {
+                  setRemoteInvitations((prev) => {
+                    const filtered = prev.filter((i) => i.id !== data.invitation.id);
+                    return [data.invitation, ...filtered];
+                  });
+                }
                 break;
 
               case "LOCK_ACQUIRED":
@@ -246,6 +272,22 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
     [currentUser, send]
   );
 
+  const syncProject = useCallback(
+    (project) => {
+      if (!project?.id) return;
+      send({ type: "SYNC_PROJECT", project });
+    },
+    [send]
+  );
+
+  const syncInvitation = useCallback(
+    (invitation) => {
+      if (!invitation?.id) return;
+      send({ type: "SYNC_INVITATION", invitation });
+    },
+    [send]
+  );
+
   return {
     isConnected,
     locks,
@@ -255,6 +297,10 @@ export function useDevSyncSocket(wsUrl = "ws://localhost:8080", currentUser) {
     latency,
     handoverAlert,
     setHandoverAlert,
+    remoteProjects,
+    remoteInvitations,
+    syncProject,
+    syncInvitation,
     acquireLock,
     releaseLock,
     requestHandover,

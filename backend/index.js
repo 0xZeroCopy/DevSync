@@ -1,5 +1,6 @@
 const { WebSocketServer } = require("ws");
 const LockManager = require("./lockManager");
+const { setupWSConnection } = require("y-websocket/bin/utils");
 
 function sendJson(socket, payload) {
   if (socket && socket.readyState === socket.OPEN) {
@@ -11,6 +12,8 @@ function startServer(port = Number(process.env.PORT) || 8080, leaseMs = 30000, h
   const wss = new WebSocketServer({ port });
   const userSockets = new Map();
   const pendingHandovers = new Map();
+  const sharedProjects = new Map();
+  const sharedInvitations = new Map();
 
   function broadcast(payload, socket = null) {
     for (const client of wss.clients) {
@@ -107,6 +110,36 @@ function startServer(port = Number(process.env.PORT) || 8080, leaseMs = 30000, h
           response = lockManager.getState();
           break;
 
+        case "GET_WORKSPACE_STATE":
+          response = {
+            type: "WORKSPACE_SYNC",
+            projects: Array.from(sharedProjects.values()),
+            invitations: Array.from(sharedInvitations.values()),
+          };
+          break;
+
+        case "SYNC_PROJECT":
+          if (msg.project && msg.project.id) {
+            sharedProjects.set(msg.project.id, msg.project);
+            const syncMsg = { type: "PROJECT_SYNCED", project: msg.project };
+            broadcast(syncMsg, socket);
+            response = syncMsg;
+          } else {
+            response = { type: "ERROR", reason: "INVALID_PROJECT" };
+          }
+          break;
+
+        case "SYNC_INVITATION":
+          if (msg.invitation && msg.invitation.id) {
+            sharedInvitations.set(msg.invitation.id, msg.invitation);
+            const syncMsg = { type: "INVITATION_SYNCED", invitation: msg.invitation };
+            broadcast(syncMsg, socket);
+            response = syncMsg;
+          } else {
+            response = { type: "ERROR", reason: "INVALID_INVITATION" };
+          }
+          break;
+
         case "HANDOVER_REQUEST": {
           const req = lockManager.requestHandover(msg);
           if (req.type !== "HANDOVER_REQUEST") {
@@ -199,7 +232,20 @@ function startServer(port = Number(process.env.PORT) || 8080, leaseMs = 30000, h
   return { wss, lockManager, userSockets };
 }
 
+// ─── Yjs Collab Server (port 1234, separate from lock WS on 8080) ───────────
+function startCollabServer(port = 1234) {
+  const yWss = new WebSocketServer({ port });
+  yWss.on("connection", (conn, req) => {
+    setupWSConnection(conn, req, { gc: true });
+  });
+  yWss.on("listening", () => {
+    console.log(`DevSync Yjs collab server on ws://localhost:${port}`);
+  });
+  return yWss;
+}
+
 if (require.main === module) {
   startServer();
+  startCollabServer();
 }
-module.exports = { startServer };
+module.exports = { startServer, startCollabServer };

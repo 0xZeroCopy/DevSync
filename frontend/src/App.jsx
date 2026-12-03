@@ -133,6 +133,7 @@ export function App() {
   const handleCreateProject = (newRepo) => {
     const updated = [newRepo, ...projects];
     setProjects(updated);
+    syncProject(newRepo);
     try {
       localStorage.setItem("devsync_projects", JSON.stringify(updated));
     } catch {}
@@ -150,6 +151,7 @@ export function App() {
   const handleInviteTeammate = (newInvite) => {
     const updated = [newInvite, ...invitations];
     setInvitations(updated);
+    syncInvitation(newInvite);
     try {
       localStorage.setItem("devsync_invitations", JSON.stringify(updated));
     } catch {}
@@ -158,10 +160,12 @@ export function App() {
   // Accept Project Invitation Handler
   const handleAcceptInvite = (inv) => {
     // 1. Mark invite accepted
+    const acceptedInvite = { ...inv, status: "accepted" };
     const updatedInvites = invitations.map((i) =>
-      i.id === inv.id ? { ...i, status: "accepted" } : i
+      i.id === inv.id ? acceptedInvite : i
     );
     setInvitations(updatedInvites);
+    syncInvitation(acceptedInvite);
 
     // 2. Add collaborator to the project
     let updatedProjects = [...projects];
@@ -214,7 +218,7 @@ export function App() {
             role: "Owner",
             avatarColor: "#6366F1",
           },
-          newCollaborator
+          collaboratorToAdd
         ],
         updatedAt: "Just now",
         stars: 3,
@@ -222,6 +226,8 @@ export function App() {
     }
 
     setProjects(updatedProjects);
+    const syncedProj = updatedProjects.find((p) => p.id === inv.projectId);
+    if (syncedProj) syncProject(syncedProj);
 
     try {
       localStorage.setItem("devsync_invitations", JSON.stringify(updatedInvites));
@@ -231,10 +237,12 @@ export function App() {
 
   // Decline Invitation Handler
   const handleDeclineInvite = (invId) => {
+    const declinedInvite = invitations.find((i) => i.id === invId);
     const updatedInvites = invitations.map((i) =>
       i.id === invId ? { ...i, status: "declined" } : i
     );
     setInvitations(updatedInvites);
+    if (declinedInvite) syncInvitation({ ...declinedInvite, status: "declined" });
     try {
       localStorage.setItem("devsync_invitations", JSON.stringify(updatedInvites));
     } catch {}
@@ -352,12 +360,44 @@ export function App() {
     lastError,
     setLastError,
     handoverAlert,
+    remoteProjects,
+    remoteInvitations,
+    syncProject,
+    syncInvitation,
     acquireLock,
     releaseLock,
     requestHandover,
     respondHandover,
     refreshState,
   } = useDevSyncSocket("ws://localhost:8080", currentUser);
+
+  // Merge remote projects from WebSocket into local state
+  useEffect(() => {
+    if (!remoteProjects || remoteProjects.length === 0) return;
+    setProjects((prev) => {
+      const map = new Map(prev.map((p) => [p.id, p]));
+      remoteProjects.forEach((rp) => map.set(rp.id, rp));
+      const merged = Array.from(map.values());
+      try {
+        localStorage.setItem("devsync_projects", JSON.stringify(merged));
+      } catch {}
+      return merged;
+    });
+  }, [remoteProjects]);
+
+  // Merge remote invitations from WebSocket into local state
+  useEffect(() => {
+    if (!remoteInvitations || remoteInvitations.length === 0) return;
+    setInvitations((prev) => {
+      const map = new Map(prev.map((i) => [i.id, i]));
+      remoteInvitations.forEach((ri) => map.set(ri.id, ri));
+      const merged = Array.from(map.values());
+      try {
+        localStorage.setItem("devsync_invitations", JSON.stringify(merged));
+      } catch {}
+      return merged;
+    });
+  }, [remoteInvitations]);
 
   const handleOpenAcquire = (file, symbol) => {
     setSelectedFile(file);
